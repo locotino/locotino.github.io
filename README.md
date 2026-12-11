@@ -78,6 +78,49 @@ python tools/balance_sim.py                        # DPS, tempo para matar e cus
 python tools/balance_sim.py --sim --segundos 1200  # partida simulada (torre automática)
 ```
 
+## Flecha: balestra no meio da torre
+
+A Flecha não usa mais um cano liso: ela é uma **pequena balestra** no **meio** da torre, que
+gira no próprio eixo (o desenho é centrado em 0,0, então o giro é perfeito). É **verde**
+(`--crossbow` na coronha, `--crossbow-light` no arco e na flecha), com arco curvado na frente
+(`armLength`), corda puxada em V e flecha na canaleta.
+
+As outras armas também mudaram de lugar: os canos agora **saem da borda do núcleo**
+(`TOWER_CORE_RADIUS * 0.35`), em vez de nascerem no centro. Antes eles se empilhavam em cima
+do centro da torre quando várias armas estavam equipadas; agora cada cano aponta para fora e
+a balestra fica livre no meio. Números em `CROSSBOW` (`js/config.js`).
+
+## Sonic Wave: base que carrega
+
+A Sonic Wave não tem cano. Quando ela é comprada, a torre ganha uma **base própria**: um anel
+em volta da base que vai preenchendo conforme a arma recarrega (0 → 1 do tempo de disparo).
+No disparo a base inteira acende na cor da onda e o anel volta a zero — é isso que dá a
+sensação de carregar de novo. O núcleo também acende, mais forte quando está prestes a atirar.
+
+A cor fica em `--wave` (`style.css`, claro e escuro) e é a mesma do projétil, então dá para
+ligar o tiro à base que o gerou. O preenchimento usa `weaponCooldown` (`js/stats.js`), então
+melhorias e passivas de cadência deixam a base carregando mais rápido junto com a arma.
+
+### Nível máximo: a onda volta
+
+No **nível 8** a onda não some no fim do alcance: ela **volta encolhendo** na mesma
+velocidade, e a volta **causa dano de novo** em todo mundo que encontra (mesmo dano,
+`WAVE_ATTACK.returnDamagePercent`). São dois golpes por disparo, o que faz o nível 8 valer a
+pena. Cada alvo pode ser atingido uma vez na ida e uma vez na volta (`hitIds` e
+`returnHitIds`). A volta é desenhada mais fina, mais clara e tracejada, para dar para
+distinguir os dois golpes.
+
+## Tesla: para-raios no topo da torre
+
+A Tesla não tem cano: ela é um **para-raios** no centro da torre, desenhado por baixo dos
+outros canos. Um mastro de metal sobe 46 px (`TESLA_ROD_HEIGHT`) com duas esferas
+isolantes, uma ponta em triângulo roxo e um halo que brilha — mais forte enquanto a arma
+recarrega, com dois raiozinhos estalando na ponta.
+
+O primeiro salto do choque **sai da ponta do mastro**, não do centro da torre; os demais
+continuam saltando de alvo em alvo. Como a arma não tem cano, ela não aparece mais girando
+com os outros canos na torre.
+
 ## Fire Ball (antiga arma "Raio")
 
 O id interno continua `raio` (desenho, mira e simulador dependem dele); o nome no jogo é

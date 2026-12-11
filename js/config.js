@@ -20,7 +20,7 @@
 // Rebalanceado (ver docs/BALANCEAMENTO.md): todas as armas ganham entre ~8× e ~29× de DPS
 // do nível 0 ao 8, e a GATLING deixa de ser a única sem dano por melhoria.
 export const WEAPONS = [
-  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 180, damagePerLevel: 0.245, rate: 0.9,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 42, w: 8 },
+  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 180, damagePerLevel: 0.245, rate: 0.9,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
   { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 65, damagePerLevel: 0.125,    rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
   { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 400, damagePerLevel: 0.525,  rate: 0.3,  ratePerLevel: 0.03, speed: 600,  r: 10, len: 36, w: 20 },
   { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 320, damagePerLevel: 0.325,  rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
@@ -145,12 +145,26 @@ export const FIREBALL = Object.freeze({
 
 // Tesla, bumerangue e onda
 export const TESLA_FLASH_SECONDS = 0.16;
+// A Tesla é um para-raios no topo da torre: o raio sai desta altura, acima do centro da torre.
+export const TESLA_ROD_HEIGHT = 46;
+// A Flecha é uma pequena balestra girando na torre: os braços do arco ficam na frente do cano.
+// A balestra fica no MEIO da torre e gira no próprio eixo: pequena e centrada, não é um cano
+// que sai para fora como as outras armas.
+export const CROSSBOW = Object.freeze({
+  armLength: 11,      // metade da abertura do arco
+  scale: 1.35,        // tamanho final da peça (a balestra é pequena e centrada)
+  stockBack: 13,      // quanto a coronha vai para trás do eixo
+  stockFront: 15      // quanto a coronha vai para a frente do eixo
+});
 export const BOOMERANG = Object.freeze({
   hitCooldown: 0.18    // intervalo mínimo entre colisões
 });
 export const WAVE_ATTACK = Object.freeze({
   baseArcDegrees: 40,
-  thickness: 7
+  thickness: 7,
+  // Nível máximo: a onda vai até o fim do alcance e VOLTA encolhendo. A volta bate de novo em
+  // todo mundo que ela encontrar (mesmo dano), então a arma ganha um segundo golpe de graça.
+  returnDamagePercent: 1
 });
 
 // ---------- Mira ----------

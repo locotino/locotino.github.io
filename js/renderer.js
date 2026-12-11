@@ -1,10 +1,11 @@
 // Desenho do canvas. Só LÊ o estado do jogo.
-import { WEAPONS } from './config.js';
+import { WEAPONS, TESLA_ROD_HEIGHT, CROSSBOW } from './config.js';
+import { weaponCooldown } from './stats.js';
 
 // Cores vêm das variáveis CSS (style.css). São lidas uma vez e relidas se o tema do sistema mudar
 // (antes, getComputedStyle era chamado dezenas de vezes por quadro).
-const CSS_COLORS = ['--line', '--stone', '--stone2', '--ink', '--shot', '--magic', '--ok', '--panel', '--target', '--fire'];
-const BARREL_COLORS = { flecha: '--stone', fogo: '--shot', canhao: '--ink', raio: '--fire', tesla: '--magic', bume: '--ok', onda: '--magic' };
+const CSS_COLORS = ['--line', '--stone', '--stone2', '--ink', '--shot', '--magic', '--ok', '--panel', '--target', '--fire', '--wave', '--crossbow', '--crossbow-light'];
+const BARREL_COLORS = { flecha: '--crossbow', fogo: '--shot', canhao: '--ink', raio: '--fire', tesla: '--magic', bume: '--ok', onda: '--wave' };
 const SUPPORT_COLORS = { mineracao: '--shot', nucleo: '--magic', ventilador: '--ok' };
 const POISON_GREEN = '#35a853';
 const BURN_RED = '#ff3b1f';
@@ -13,6 +14,11 @@ const FIRE_COLORS = ['#fff6b0', '#ffd23f', '#ff9a1f', '#ff5a12', '#c81d10'];
 const TARGET_CORE = '#1687ff';
 const TOWER_BASE_RADIUS = 34;
 const TOWER_CORE_RADIUS = 22;
+// Para-raios da Tesla: mastro no centro da torre, esferas subindo e a ponta acima de tudo.
+const ROD_HEIGHT = TESLA_ROD_HEIGHT; // vem do config: o raio sai exatamente daqui
+const ROD_SPHERE_RADIUS = 4.5;
+const ROD_TIP_RADIUS = 5.5;
+const ROD_Y = tower => tower.y - ROD_HEIGHT; // ponta da haste (de onde sai o raio)
 const HEALTH_BAR_WIDTH = 50;
 
 function readPalette() {
@@ -137,10 +143,16 @@ function drawTesla(ctx, p, shot) {
 
 function drawWave(ctx, p, shot) {
   ctx.save();
+  const returning = shot.phase === 'back';
   ctx.globalAlpha = Math.max(0.25, 1 - shot.radius / shot.maxRadius * 0.6);
-  ctx.strokeStyle = p['--magic'];
-  ctx.lineWidth = shot.thickness;
+  ctx.strokeStyle = p['--wave']; // mesma cor da base que carrega
+  ctx.lineWidth = shot.thickness * (returning ? 0.7 : 1);
   ctx.lineCap = 'round';
+  // A volta vai mais clara e com um rastro, para dar para ver que é o segundo golpe.
+  if (returning) {
+    ctx.globalAlpha *= 0.75;
+    ctx.setLineDash([10, 8]);
+  }
   if (shot.arcWidth >= Math.PI * 2 - 1e-10) {
     circle(ctx, shot.centerX, shot.centerY, shot.radius);
     ctx.closePath();
@@ -167,14 +179,34 @@ function drawTower(ctx, p, state) {
   ctx.fillStyle = p['--stone2'];
   circle(ctx, tower.x, tower.y, TOWER_BASE_RADIUS); ctx.fill();
   const equipped = [...weapons].filter(weapon => weapon.on);
-  equipped.filter(weapon => !weapon.passive).sort((a, b) => b.w - a.w).forEach(weapon => {
+  // O para-raios da Tesla é desenhado antes dos canos, para ficar por baixo deles.
+  if (equipped.some(weapon => weapon.id === 'tesla')) drawLightningRod(ctx, p, state);
+
+  // Os canos saem da BORDA da torre, não do centro: assim não ficam empilhados um em cima do
+  // outro no meio. Canos mais finos ficam por cima (é só a ordem de desenho).
+  // Armas SEM cano: Tesla (para-raios) e Sonic Wave (base que carrega). Só as outras têm cano.
+  const NO_BARREL = ['tesla', 'flecha', 'onda'];
+  const barrels = equipped.filter(weapon => !weapon.passive && !NO_BARREL.includes(weapon.id))
+    .sort((a, b) => b.w - a.w);
+  barrels.forEach(weapon => {
     ctx.save();
     ctx.translate(tower.x, tower.y);
     ctx.rotate(weapon.angle);
+    ctx.translate(TOWER_CORE_RADIUS * 0.35, 0); // sai da borda do núcleo
     ctx.fillStyle = p[BARREL_COLORS[weapon.id]];
     ctx.fillRect(0, -weapon.w / 2, weapon.len, weapon.w);
     ctx.restore();
   });
+
+  // A balestra da Flecha fica no MEIO da torre, girando no próprio eixo, por cima dos canos.
+  const crossbow = equipped.find(weapon => weapon.id === 'flecha');
+  if (crossbow) {
+    ctx.save();
+    ctx.translate(tower.x, tower.y);
+    ctx.rotate(crossbow.angle);
+    drawCrossbow(ctx, p, crossbow);
+    ctx.restore();
+  }
   // Passivas não são cano: ficam como engrenagens girando ao redor da base, cada uma mais
   // brilhante conforme o nível. Deixam claro na tela o que está apoiando a torre.
   equipped.filter(weapon => weapon.passive).forEach((weapon, index) => {
@@ -192,6 +224,11 @@ function drawTower(ctx, p, state) {
   });
   ctx.fillStyle = p['--stone'];
   circle(ctx, tower.x, tower.y, TOWER_CORE_RADIUS); ctx.fill();
+
+  // Sonic Wave não tem cano: a base da torre é dela. Um anel em volta carrega (0 a 1 do
+  // tempo de recarga) e, no disparo, a base inteira acende na cor da onda e apaga.
+  const wave = equipped.find(weapon => weapon.id === 'onda');
+  if (wave) drawWaveBase(ctx, p, state, wave);
 }
 
 function drawCannonMarks(ctx, p, marks) {
@@ -280,6 +317,171 @@ function drawBurnFlames(ctx, enemy) {
   ctx.fillStyle = BURN_RED;
   circle(ctx, enemy.x, enemy.y, enemy.r * 0.75); ctx.fill();
   ctx.restore();
+}
+
+// Balestra da Flecha: já transladada para o MEIO da torre e rotacionada para a direção do tiro.
+// Diferente das outras armas, ela não é um cano que sai para fora: é uma peça pequena e
+// centrada, que gira no próprio eixo. Desenhada centrada em (0,0), então o giro é perfeito.
+function drawCrossbow(ctx, p, weapon) {
+  const arm = CROSSBOW.armLength;
+  const back = CROSSBOW.stockBack;
+  const front = CROSSBOW.stockFront;
+  const thickness = Math.max(4, weapon.w * 0.6);
+
+  ctx.save();
+  ctx.scale(CROSSBOW.scale, CROSSBOW.scale);
+
+  // coronha, centrada no eixo: verde escuro
+  ctx.fillStyle = p['--crossbow'];
+  ctx.fillRect(-back, -thickness / 2, back + front, thickness);
+  // reforço onde o arco se prende
+  ctx.fillStyle = p['--ink'];
+  ctx.fillRect(front - 6, -thickness / 2 - 2, 5, thickness + 4);
+
+  // arco: duas lâminas curvadas para trás, num verde mais claro para aparecer sobre o núcleo
+  ctx.strokeStyle = p['--crossbow-light'];
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  [1, -1].forEach(side => {
+    ctx.beginPath();
+    ctx.moveTo(front - 2, 0);
+    ctx.quadraticCurveTo(front + arm * 0.45, side * arm * 0.55, front - arm * 0.3, side * arm);
+    ctx.stroke();
+  });
+
+  // corda puxada em V para trás
+  ctx.strokeStyle = p['--ink'];
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(front - arm * 0.3, -arm);
+  ctx.lineTo(front - arm * 0.85, 0);
+  ctx.lineTo(front - arm * 0.3, arm);
+  ctx.stroke();
+
+  // flecha pronta na canaleta
+  ctx.strokeStyle = p['--ink'];
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(front - arm * 0.85, 0);
+  ctx.lineTo(front + 4, 0);
+  ctx.stroke();
+  ctx.fillStyle = p['--crossbow-light'];
+  ctx.beginPath();
+  ctx.moveTo(front + 8, 0);
+  ctx.lineTo(front + 3, -3);
+  ctx.lineTo(front + 3, 3);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.lineCap = 'butt';
+  ctx.restore();
+}
+
+// Base da Sonic Wave: anel de carga em volta do núcleo e um clarão no disparo.
+// charge: 0 = recém-disparou, 1 = pronto para atirar. Quando o tiro sai, o clarão aparece e
+// a carga cai de novo a zero — é isso que dá a sensação de "carregar".
+function drawWaveBase(ctx, p, state, wave) {
+  const total = weaponCooldown(state, wave) || 1;
+  const charge = Math.max(0, Math.min(1, 1 - wave.cool / total)); // 0..1
+  const x = state.tower.x, y = state.tower.y;
+
+  // anel de carga: vai preenchendo no sentido do giro
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = p['--line'];
+  circle(ctx, x, y, TOWER_BASE_RADIUS + 5); ctx.stroke(); // trilho apagado
+  if (charge > 0) {
+    ctx.strokeStyle = p['--wave'];
+    ctx.beginPath();
+    ctx.arc(x, y, TOWER_BASE_RADIUS + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+    ctx.stroke();
+  }
+
+  // clarão do disparo: quanto mais perto de 0 a carga, mais forte (e some rápido)
+  const flash = Math.max(0, 1 - charge * 6);
+  if (flash > 0) {
+    ctx.globalAlpha = flash * 0.55;
+    ctx.fillStyle = p['--wave'];
+    circle(ctx, x, y, TOWER_BASE_RADIUS + 5); ctx.fill();
+    ctx.globalAlpha = flash * 0.9;
+    ctx.strokeStyle = p['--wave'];
+    ctx.lineWidth = 3;
+    circle(ctx, x, y, TOWER_BASE_RADIUS + 12); ctx.stroke();
+  }
+
+  // núcleo aceso conforme carrega (fraco no começo, forte quando está pronto)
+  ctx.globalAlpha = 0.25 + 0.5 * charge;
+  ctx.fillStyle = p['--wave'];
+  circle(ctx, x, y, TOWER_CORE_RADIUS * (0.6 + 0.3 * charge)); ctx.fill();
+  ctx.restore();
+}
+
+// Para-raios da Tesla: mastro de metal no centro da torre, duas esferas isolantes e a ponta
+// onde o raio nasce. Quando a Tesla carrega, a ponta estala (faíscas e brilho azul).
+function drawLightningRod(ctx, p, state) {
+  const { tower, weapons } = state;
+  const tesla = weapons.find(weapon => weapon.id === 'tesla' && weapon.on);
+  if (!tesla) return;
+  const tipY = ROD_Y(tower);
+  const loading = tesla.cool > 0; // acabou de disparar: ainda recarregando
+
+  // haste de metal
+  ctx.strokeStyle = p['--stone2'];
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(tower.x, tower.y - TOWER_CORE_RADIUS * 0.6);
+  ctx.lineTo(tower.x, tipY);
+  ctx.stroke();
+
+  // esferas isolantes ao longo do mastro
+  ctx.fillStyle = p['--stone'];
+  ctx.strokeStyle = p['--ink'];
+  ctx.lineWidth = 1.5;
+  [0.38, 0.72].forEach(fraction => {
+    const y = tower.y - TOWER_CORE_RADIUS * 0.6 - (tower.y - TOWER_CORE_RADIUS * 0.6 - tipY) * fraction;
+    circle(ctx, tower.x, y, ROD_SPHERE_RADIUS); ctx.fill(); ctx.stroke();
+  });
+
+  // brilho da ponta: mais forte logo depois do disparo
+  const glow = loading ? 0.35 : 0.12;
+  const halo = ctx.createRadialGradient(tower.x, tipY, 0, tower.x, tipY, 26);
+  halo.addColorStop(0, `rgba(180,155,255,${glow})`);
+  halo.addColorStop(1, 'rgba(180,155,255,0)');
+  ctx.fillStyle = halo;
+  circle(ctx, tower.x, tipY, 26); ctx.fill();
+
+  // ponta: triângulo de metal com a esfera no fim
+  ctx.fillStyle = p['--magic'];
+  ctx.beginPath();
+  ctx.moveTo(tower.x, tipY - 10);
+  ctx.lineTo(tower.x + ROD_TIP_RADIUS, tipY + 2);
+  ctx.lineTo(tower.x - ROD_TIP_RADIUS, tipY + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = p['--ink'];
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // estalo: dois raiozinhos curtos piscando na ponta enquanto carrega
+  if (loading) {
+    const t = state.gameTime || 0;
+    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 40);
+    ctx.strokeStyle = p['--magic'];
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tower.x - 2, tipY - 8);
+    ctx.lineTo(tower.x - 8, tipY - 16);
+    ctx.lineTo(tower.x - 4, tipY - 18);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(tower.x + 2, tipY - 8);
+    ctx.lineTo(tower.x + 8, tipY - 15);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.lineCap = 'butt';
 }
 
 // Fire Ball: bola de fogo que abre e esfria no ponto do impacto (só visual; o dano já foi aplicado).

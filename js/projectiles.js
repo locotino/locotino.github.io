@@ -52,20 +52,29 @@ function steerArrow(state, shot, dt) {
 
 function moveWave(state, shot, dt, shots) {
   const previousRadius = shot.radius;
-  shot.radius = Math.min(shot.maxRadius, previousRadius + shot.speed * dt);
+  // Na volta a onda encolhe na mesma velocidade em que foi.
+  const step = shot.speed * dt;
+  shot.radius = shot.phase === 'back'
+    ? Math.max(0, previousRadius - step)
+    : Math.min(shot.maxRadius, previousRadius + step);
   const fullCircle = shot.arcWidth >= Math.PI * 2 - 1e-10;
   const halfArc = shot.arcWidth / 2;
   const weapon = getWeapon(state, shot.type);
+  const returning = shot.phase === 'back';
+  const hitIds = returning ? shot.returnHitIds : shot.hitIds;
+  const damage = returning ? shot.returnDmg : shot.dmg;
 
   for (const enemy of [...state.targets]) {
-    if (shot.hitIds.includes(enemy.id)) continue;
+    if (hitIds.includes(enemy.id)) continue;
     const dx = enemy.x - shot.centerX, dy = enemy.y - shot.centerY;
     const distance = Math.hypot(dx, dy);
     if (fullCircle) {
+      // Na volta a onda passa de fora para dentro: basta o alvo estar dentro do raio atual.
       if (distance - enemy.r > shot.radius) continue;
+      if (returning && distance + enemy.r < shot.radius) continue;
     } else {
-      if (distance + enemy.r < previousRadius ||
-          distance - enemy.r > shot.radius) continue;
+      if (distance + enemy.r < Math.min(previousRadius, shot.radius) ||
+          distance - enemy.r > Math.max(previousRadius, shot.radius)) continue;
       const enemyAngle = Math.atan2(dy, dx);
       const enemyAngularRadius = Math.asin(Math.min(1, enemy.r / Math.max(distance, enemy.r)));
       const difference = Math.atan2(
@@ -75,13 +84,19 @@ function moveWave(state, shot, dt, shots) {
       if (Math.abs(difference) > halfArc + enemyAngularRadius) continue;
     }
 
-    shot.hitIds.push(enemy.id);
-    damageTarget(state, enemy, shot.dmg, weapon);
+    hitIds.push(enemy.id);
+    damageTarget(state, enemy, damage, weapon);
     if (state.shots !== shots) break;
   }
 
-  if (shot.radius >= shot.maxRadius) shot.dead = true;
+  if (shot.phase === 'out' && shot.radius >= shot.maxRadius) {
+    if (shot.returns) shot.phase = 'back'; // nível máximo: volta em vez de sumir
+    else shot.dead = true;
+  } else if (returning && shot.radius <= 0) {
+    shot.dead = true;
+  }
 }
+
 
 function onHit(state, shot, enemy) {
   const weapon = getWeapon(state, shot.type);

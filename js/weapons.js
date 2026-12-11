@@ -1,5 +1,5 @@
 // Torre: mira, disparo e recarga de cada arma equipada.
-import { AIM, TESLA_FLASH_SECONDS, WEAPON_SLOT_UPGRADE_MAX_LEVEL, WAVE_ATTACK } from './config.js';
+import { AIM, TESLA_FLASH_SECONDS, TESLA_ROD_HEIGHT, WEAPON_SLOT_UPGRADE_MAX_LEVEL, WAVE_ATTACK } from './config.js';
 import { weaponDamage, weaponCooldown } from './stats.js';
 import { acquireTarget, aimAngle, distanceToTower } from './targeting.js';
 import { damageTarget } from './combat.js';
@@ -24,8 +24,10 @@ function fireTesla(state, weapon, primary) {
     hits.push(next);
   }
 
+  // O primeiro salto sai da PONTA do para-raios (no topo da torre), não do centro dela.
+  const tip = { x: state.tower.x, y: state.tower.y - TESLA_ROD_HEIGHT };
   const segments = hits.map((enemy, index) => {
-    const from = index === 0 ? state.tower : hits[index - 1];
+    const from = index === 0 ? tip : hits[index - 1];
     return { fromX: from.x, fromY: from.y, toX: enemy.x, toY: enemy.y };
   });
   state.shots.push({ type: 'tesla', age: 0, duration: TESLA_FLASH_SECONDS, segments });
@@ -50,11 +52,16 @@ function fireWave(state, weapon) {
     speed: weapon.speed,
     thickness: WAVE_ATTACK.thickness,
     dmg: weaponDamage(state, weapon),
-    hitIds: []
+    hitIds: [],
+    // No nível máximo a onda volta (e bate de novo): ela nasce já marcada para voltar.
+    returns: weapon.slotLevel >= WEAPON_SLOT_UPGRADE_MAX_LEVEL,
+    phase: 'out',             // 'out' = indo, 'back' = voltando
+    returnDmg: weaponDamage(state, weapon) * WAVE_ATTACK.returnDamagePercent,
+    returnHitIds: []
   });
 }
 
-function fireWeapon(state, weapon, enemy) {
+export function fireWeapon(state, weapon, enemy) {
   if (weapon.id === 'onda') return fireWave(state, weapon);
   if (weapon.id === 'tesla') return fireTesla(state, weapon, enemy);
   const muzzle = weapon.len - 4;

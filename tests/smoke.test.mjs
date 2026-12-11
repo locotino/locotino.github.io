@@ -8,7 +8,7 @@ import { moneyPerKill, weaponCooldown, weaponDamage } from '../js/stats.js';
 import { damageMultiplier, goldMultiplier, rateMultiplier } from '../js/passives.js';
 import { assignWeaponToSlot, upgradeWeaponSlot, buyWeaponSlot, rerollWeaponSlot } from '../js/shop.js';
 import { updateShots } from '../js/projectiles.js';
-import { updateWeapons } from '../js/weapons.js';
+import { fireWeapon, updateWeapons } from '../js/weapons.js';
 import { advanceWave, WAVE_END } from '../js/waves.js';
 import { aimAngle } from '../js/targeting.js';
 import { advanceWave, WAVE_END } from '../js/waves.js';
@@ -19,7 +19,7 @@ import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
   MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
   WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS, WEAPON_REROLLS,
-  WAVE_CLEAR_REWARD, FIREBALL
+  WAVE_CLEAR_REWARD, FIREBALL, TESLA_ROD_HEIGHT
 } from '../js/config.js';
 
 // Bônus de uma melhoria nas passivas (todas usam o mesmo valor hoje; o teste confere o número real).
@@ -339,6 +339,74 @@ test('os alvos orbitam dentro da arena (não encostam na borda)', () => {
   const folga = Math.min(width, height) / 2 - ENEMY.orbitRadius;
   assert.ok(folga > ENEMY.radius * BOSS.radiusScale, 'o chefe não pode sair da arena');
   assert.equal(tower.x, width / 2);
+});
+
+
+
+test('Sonic Wave no nível máximo: vai até o fim do alcance e volta batendo de novo', () => {
+  const game = newGame();
+  const { state } = game;
+  run(game, 2);
+  equipFree(state, 'onda');
+  const onda = state.weapons.find(item => item.id === 'onda');
+  // sobe a arma até o nível máximo (com dinheiro sobrando)
+  addGold(state);
+  const index = state.weaponSlots.findIndex(slot => slot.weapon === onda);
+  for (let i = 0; i < WEAPON_SLOT_UPGRADE_MAX_LEVEL; i++) upgradeWeaponSlot(state, index);
+  assert.equal(onda.slotLevel, WEAPON_SLOT_UPGRADE_MAX_LEVEL);
+
+  const alvo = state.targets[0];
+  alvo.hp = 1e6;
+  state.shots.length = 0;
+  fireWeapon(state, onda, alvo);
+  const shot = state.shots.find(item => item.type === 'onda');
+  assert.ok(shot, 'a onda foi criada');
+  assert.equal(shot.returns, true, 'no nível máximo ela volta');
+  assert.equal(shot.phase, 'out');
+
+  // vai até o fim do alcance e vira para a volta, em vez de sumir
+  for (let i = 0; i < 400 && shot.phase === 'out'; i++) updateShots(state, 1 / 60);
+  assert.equal(shot.phase, 'back', 'chegou ao fim e voltou');
+  assert.ok(!shot.dead, 'não sumiu no fim do alcance');
+
+  // a volta causa dano: zera os acertos e conta o dano do retorno
+  shot.returnHitIds.length = 0;
+  const hpAntes = alvo.hp;
+  for (let i = 0; i < 400 && !shot.dead; i++) updateShots(state, 1 / 60);
+  assert.ok(shot.returnHitIds.includes(alvo.id), 'a volta acertou o alvo de novo');
+  assert.ok(alvo.hp < hpAntes, 'a volta causou dano');
+  assert.ok(shot.dead, 'depois de voltar, a onda some');
+});
+
+test('Sonic Wave abaixo do nível máximo não volta', () => {
+  const game = newGame();
+  const { state } = game;
+  run(game, 2);
+  equipFree(state, 'onda');
+  const onda = state.weapons.find(item => item.id === 'onda');
+  state.shots.length = 0;
+  fireWeapon(state, onda, state.targets[0]);
+  const shot = state.shots.find(item => item.type === 'onda');
+  assert.equal(shot.returns, false);
+  for (let i = 0; i < 400 && !shot.dead; i++) updateShots(state, 1 / 60);
+  assert.ok(shot.dead, 'some no fim do alcance');
+});
+
+test('Tesla: o primeiro salto sai da ponta do para-raios, no topo da torre', () => {
+  const game = newGame();
+  const { state } = game;
+  run(game, 2);
+  equipFree(state, 'tesla');
+  const tesla = state.weapons.find(item => item.id === 'tesla');
+  const alvo = state.targets[0];
+  state.shots.length = 0;
+  fireWeapon(state, tesla, alvo);
+  const choque = state.shots.find(shot => shot.type === 'tesla');
+  assert.ok(choque, 'o choque foi criado');
+  assert.equal(choque.segments[0].fromX, state.tower.x);
+  assert.equal(choque.segments[0].fromY, state.tower.y - TESLA_ROD_HEIGHT,
+    'sai de cima, na altura do mastro');
+  assert.ok(choque.segments[0].fromY < state.tower.y, 'a ponta fica acima do centro da torre');
 });
 
 test('Fire Ball: a explosão atinge os vizinhos e não o alvo principal', () => {
