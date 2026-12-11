@@ -61,8 +61,8 @@ export function draw({
     ctx.beginPath();
     ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI * 2);
     ctx.fill();
-    // Centro azul do alvo.
-    ctx.fillStyle = '#1687ff';
+    // O centro fica verde enquanto houver veneno ativo.
+    ctx.fillStyle = enemy.poisonTimeRemaining>0 ? '#35a853' : '#1687ff';
     ctx.beginPath();
     ctx.arc(enemy.x, enemy.y, enemy.r * 0.55, 0, Math.PI * 2);
     ctx.fill();
@@ -199,7 +199,7 @@ export function draw({
   ctx.textAlign = 'center';
   floats.forEach(float => {
     ctx.globalAlpha = Math.min(1, float.t * 2);
-    ctx.fillStyle = float.gold ? css('--shot') : css('--ink');
+    ctx.fillStyle = float.poison ? '#35a853' : float.gold ? css('--shot') : css('--ink');
     ctx.fillText(float.txt, float.x, float.y);
   });
   if (gameOver) {

@@ -20,6 +20,18 @@
     <b>Novo jogo</b>
     <span>Reiniciar a partida</span>
   </button>
+  <button id="devToggle" type="button" aria-controls="devPanel" aria-expanded="false">
+    <b>DEV</b>
+    <span>Ferramentas de teste</span>
+  </button>
+  <div id="devPanel" class="dev-panel" hidden>
+    <label for="devWeapon">Escolher arma</label>
+    <select id="devWeapon"></select>
+    <button id="devEquipWeapon" type="button">Equipar grátis</button>
+    <button id="devAddGold" type="button">+ R$ 100.000</button>
+    <button id="devAddTargetHealth" type="button">Vida dos alvos +100</button>
+    <p id="devStatus" role="status" aria-live="polite"></p>
+  </div>
 </aside>
 
 <main>
@@ -34,7 +46,7 @@
   <p class="hint">Compre um espaço para sortear uma arma. As armas adquiridas atacam automaticamente e antecipam o movimento dos alvos.</p>
 </main>
 
-<script type="module" src="js/game.js?v=28"></script>
+<script type="module" src="js/game.js?v=38"></script>
 
 </body>
 </html>

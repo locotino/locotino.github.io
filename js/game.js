@@ -2,11 +2,14 @@ import {
   WEAPONS, STATS_INICIAIS, ENEMIES_PER_WAVE, MAX_LIVE_TARGETS,
   WAVE_DURATION_SECONDS, MONEY_PER_KILL, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
   WEAPON_SLOT_UPGRADE_COSTS,
-  WEAPON_SLOT_UPGRADE_MAX_LEVEL, WEAPON_SLOT_DAMAGE_PER_LEVEL, WEAPON_SLOT_RATE_PER_LEVEL
-} from './config.js?v=28';
-import { growth } from './enemies.js?v=28';
-import { draw as renderFrame } from './renderer.js?v=28';
-import { createGameUI } from './ui.js?v=28';
+  WEAPON_SLOT_UPGRADE_MAX_LEVEL,
+  FIRE_REPEAT_HIT_DAMAGE_BASE, FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL,
+  ARROW_POISON_BASE_MAX_HP_PERCENT, ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL,
+  ARROW_POISON_DURATION_SECONDS, ARROW_POISON_TICK_INTERVAL_SECONDS
+} from './config.js?v=38';
+import { growth } from './enemies.js?v=38';
+import { draw as renderFrame } from './renderer.js?v=38';
+import { createGameUI } from './ui.js?v=38';
 
 (function(){
   const cv=document.getElementById('c'), ctx=cv.getContext('2d');
@@ -21,6 +24,8 @@ import { createGameUI } from './ui.js?v=28';
     w.damageTotal=0;
     w.damageLog=[];
     w.lockedTarget=null;
+    w.damageTargetId=null;
+    w.consecutiveHits=0;
   });
   const BARREL={flecha:'--stone',fogo:'--shot',canhao:'--ink',raio:'--magic',tesla:'--magic',bume:'--ok'};
 
@@ -29,7 +34,10 @@ import { createGameUI } from './ui.js?v=28';
   const weaponSlotUpgradeCost=level => WEAPON_SLOT_UPGRADE_COSTS[level];
 
   const tower={x:W/2,y:H/2};
-  const target={x:W/2+170,y:H/2,maxHp:100,hp:100,r:20,theta:0,omega:0.9,R:170,flash:0};
+  const target={
+    x:W/2+170,y:H/2,maxHp:100,hp:100,r:20,theta:0,omega:0.9,R:170,flash:0,
+    poisonPercent:0,poisonTimeRemaining:0,poisonTickRemaining:ARROW_POISON_TICK_INTERVAL_SECONDS
+  };
   let targets=[];
   let cannonMarks=[];
   let gameOver=false;
@@ -74,7 +82,10 @@ import { createGameUI } from './ui.js?v=28';
         r:20,
         maxHp:waveHp,
         hp:waveHp,
-        flash:0
+        flash:0,
+        poisonPercent:0,
+        poisonTimeRemaining:0,
+        poisonTickRemaining:ARROW_POISON_TICK_INTERVAL_SECONDS
       };
       targets.push(enemy);
     }
@@ -119,7 +130,7 @@ import { createGameUI } from './ui.js?v=28';
 
     const damage=Math.max(1,Math.round(
       STATS_INICIAIS.dmg*w.dmg*
-      (1+w.slotLevel*WEAPON_SLOT_DAMAGE_PER_LEVEL)
+      (1+w.slotLevel*w.damagePerLevel)
     ));
     hitTargets.forEach(enemy=>damageTarget(enemy,damage,w));
   }
@@ -129,12 +140,25 @@ import { createGameUI } from './ui.js?v=28';
       fireTesla(w,enemy);
       return;
     }
+    // A arma de fogo não ganha dano direto por nível; seu bônus é calculado ao acertar.
+    const damageMultiplier=1+w.slotLevel*w.damagePerLevel;
     const damage=Math.max(1,Math.round(
-      STATS_INICIAIS.dmg*w.dmg*(1+w.slotLevel*WEAPON_SLOT_DAMAGE_PER_LEVEL)
+      STATS_INICIAIS.dmg*w.dmg*damageMultiplier
     ));
     shots.push({x:tower.x+Math.cos(w.angle)*(w.len-4),y:tower.y+Math.sin(w.angle)*(w.len-4),
       vx:Math.cos(w.angle)*w.speed,vy:Math.sin(w.angle)*w.speed,
       type:w.id,r:w.r,dmg:damage,targetId:enemy.id});
+  }
+
+  function assignWeaponToSlot(slot,weapon){
+    weapon.on=true;
+    weapon.slotLevel=0;
+    weapon.cool=0;
+    weapon.angle=WEAPONS[0].angle;
+    weapon.damageTargetId=null;
+    weapon.consecutiveHits=0;
+    slot.weapon=weapon;
+    slot.level=0;
   }
 
   function buyWeaponSlot(index){
@@ -145,13 +169,34 @@ import { createGameUI } from './ui.js?v=28';
 
     STATS_INICIAIS.gold-=WEAPON_SLOT_PRICE;
     const weapon=availableWeapons[Math.floor(Math.random()*availableWeapons.length)];
-    weapon.on=true;
-    weapon.slotLevel=0;
-    weapon.cool=0;
-    weapon.angle=WEAPONS[0].angle;
-    slot.weapon=weapon;
-    slot.level=0;
+    assignWeaponToSlot(slot,weapon);
     gameUI.refresh();
+  }
+
+  function equipDevWeapon(weaponId){
+    const slot=weaponSlots.find(candidate=>!candidate.weapon);
+    const weapon=WEAPONS.find(candidate=>candidate.id===weaponId && !candidate.on);
+    if(!slot || !weapon) return null;
+    assignWeaponToSlot(slot,weapon);
+    gameUI.refresh();
+    return weapon;
+  }
+
+  function addDevGold(){
+    STATS_INICIAIS.gold+=100000;
+    gameUI.refresh();
+  }
+
+  function addDevTargetHealth(){
+    if(!targets.length) return false;
+    waveHp+=100;
+    targets.forEach(enemy=>{
+      enemy.maxHp+=100;
+      enemy.hp+=100;
+    });
+    Object.assign(target,targets[0]);
+    gameUI.refresh();
+    return true;
   }
 
   function upgradeWeaponSlot(index){
@@ -167,15 +212,34 @@ import { createGameUI } from './ui.js?v=28';
   }
 
   // Mira com antecipação (lead): estima onde o alvo estará na órbita quando o tiro chegar
-  function nearestTarget(){
-    return targets.reduce((nearest, enemy) =>
+  function nearestTarget(weapon){
+    const unpoisonedTargets=weapon.id==='flecha' && weapon.slotLevel>=WEAPON_SLOT_UPGRADE_MAX_LEVEL
+      ? targets.filter(enemy=>enemy.poisonTimeRemaining<=0)
+      : [];
+    const candidates=unpoisonedTargets.length ? unpoisonedTargets : targets;
+    return candidates.reduce((nearest, enemy) =>
       !nearest || Math.hypot(enemy.x-tower.x,enemy.y-tower.y)<Math.hypot(nearest.x-tower.x,nearest.y-tower.y)
         ? enemy : nearest, null);
   }
 
   function getLockedTarget(weapon){
-    if(weapon.lockedTarget && targets.includes(weapon.lockedTarget)) return weapon.lockedTarget;
-    weapon.lockedTarget=nearestTarget();
+    const currentTarget=weapon.lockedTarget && targets.includes(weapon.lockedTarget)
+      ? weapon.lockedTarget
+      : null;
+    const prioritizeUnpoisoned=weapon.id==='flecha' && weapon.slotLevel>=WEAPON_SLOT_UPGRADE_MAX_LEVEL;
+    const shouldSwitchToUnpoisoned=currentTarget && prioritizeUnpoisoned &&
+      currentTarget.poisonTimeRemaining>0 && targets.some(enemy=>enemy.poisonTimeRemaining<=0);
+    const lockedTarget=currentTarget && !shouldSwitchToUnpoisoned
+      ? currentTarget
+      : nearestTarget(weapon);
+    if(weapon.id==='fogo'){
+      const targetId=lockedTarget ? lockedTarget.id : null;
+      if(weapon.damageTargetId!==targetId){
+        weapon.damageTargetId=targetId;
+        weapon.consecutiveHits=0;
+      }
+    }
+    weapon.lockedTarget=lockedTarget;
     return weapon.lockedTarget;
   }
 
@@ -190,14 +254,14 @@ import { createGameUI } from './ui.js?v=28';
     return Math.atan2(py-tower.y,px-tower.x);
   }
 
-  function damageTarget(enemy, rawDamage, sourceWeapon){
+  function damageTarget(enemy, rawDamage, sourceWeapon, isPoison=false){
     const dealt=Math.max(1,Math.round(rawDamage));
     enemy.hp-=dealt; enemy.flash=0.1;
     if(sourceWeapon){
       sourceWeapon.damageTotal+=dealt;
       sourceWeapon.damageLog.push({time:gameTime,damage:dealt});
     }
-    floats.push({x:enemy.x+(Math.random()*24-12),y:enemy.y-enemy.r,t:0.7,txt:'-'+dealt});
+    floats.push({x:enemy.x+(Math.random()*24-12),y:enemy.y-enemy.r,t:0.7,txt:'-'+dealt,poison:isPoison});
     if(enemy.hp>0) return;
 
     STATS_INICIAIS.kills++;
@@ -210,7 +274,13 @@ import { createGameUI } from './ui.js?v=28';
       STATS_INICIAIS.aliveTargets=targets.length;
     }
     WEAPONS.forEach(weapon=>{
-      if(weapon.lockedTarget===enemy) weapon.lockedTarget=null;
+      if(weapon.lockedTarget===enemy){
+        weapon.lockedTarget=null;
+        if(weapon.id==='fogo'){
+          weapon.damageTargetId=null;
+          weapon.consecutiveHits=0;
+        }
+      }
     });
     if(targets.length===0){
       advanceWave('Alvos destruidos');
@@ -257,6 +327,36 @@ import { createGameUI } from './ui.js?v=28';
     }
   }
 
+  function processArrowPoison(dt){
+    const arrow=WEAPONS.find(weapon=>weapon.id==='flecha');
+    const activeTargets=[...targets];
+    activeTargets.forEach(enemy=>{
+      if(!targets.includes(enemy) || enemy.poisonTimeRemaining<=0) return;
+      const activeTime=Math.min(dt,enemy.poisonTimeRemaining);
+      enemy.poisonTimeRemaining-=activeTime;
+      enemy.poisonTickRemaining-=activeTime;
+      while(enemy.poisonTickRemaining<=0 && targets.includes(enemy)){
+        damageTarget(enemy,enemy.maxHp*enemy.poisonPercent,arrow,true);
+        enemy.poisonTickRemaining+=ARROW_POISON_TICK_INTERVAL_SECONDS;
+        if(gameOver) return;
+      }
+      if(targets.includes(enemy) && enemy.poisonTimeRemaining<=0){
+        enemy.poisonPercent=0;
+        enemy.poisonTickRemaining=ARROW_POISON_TICK_INTERVAL_SECONDS;
+      }
+    });
+  }
+
+  function applyArrowPoison(enemy, weapon){
+    if(enemy.poisonTimeRemaining<=0){
+      enemy.poisonPercent=0;
+      enemy.poisonTickRemaining=ARROW_POISON_TICK_INTERVAL_SECONDS;
+    }
+    enemy.poisonPercent+=ARROW_POISON_BASE_MAX_HP_PERCENT+
+      weapon.slotLevel*ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL;
+    enemy.poisonTimeRemaining=ARROW_POISON_DURATION_SECONDS;
+  }
+
   function update(dt){
     if(gameOver) return;
     gameTime+=dt;
@@ -272,6 +372,8 @@ import { createGameUI } from './ui.js?v=28';
       enemy.y=tower.y+Math.sin(enemy.theta)*enemy.R;
       enemy.flash=Math.max(0,enemy.flash-dt);
     });
+    if(gameOver) return;
+    processArrowPoison(dt);
     if(gameOver) return;
     triggerCannonMarks();
     if(gameOver) return;
@@ -289,7 +391,7 @@ import { createGameUI } from './ui.js?v=28';
         w.cool-=dt;
         if(w.cool<=0 && Math.abs(d)<0.12){
           fire(w,primaryTarget);
-          w.cool=1/(STATS_INICIAIS.rate*w.rate*(1+w.slotLevel*WEAPON_SLOT_RATE_PER_LEVEL));
+          w.cool=1/(STATS_INICIAIS.rate*w.rate*(1+w.slotLevel*w.ratePerLevel));
         }
       }
     });
@@ -328,7 +430,20 @@ import { createGameUI } from './ui.js?v=28';
         if(s.type==='bume') s.hcool=0.18; else s.dead=true;
         const sourceWeapon=WEAPONS.find(w=>w.id===(s.sourceWeapon||s.type));
         if(s.type==='canhao') leaveCannonMarks(hitTarget,s.dmg,sourceWeapon);
-        damageTarget(hitTarget,s.dmg,sourceWeapon);
+        let damage=s.dmg;
+        if(sourceWeapon && sourceWeapon.id==='fogo'){
+          if(sourceWeapon.damageTargetId!==hitTarget.id){
+            sourceWeapon.damageTargetId=hitTarget.id;
+            sourceWeapon.consecutiveHits=0;
+          }
+          // Cada acerto consecutivo aumenta o dano em relação ao dano-base do projétil.
+          const hitBonus=FIRE_REPEAT_HIT_DAMAGE_BASE+
+            sourceWeapon.slotLevel*FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL;
+          damage=Math.round(s.dmg*(1+sourceWeapon.consecutiveHits*hitBonus));
+          sourceWeapon.consecutiveHits++;
+        }
+        damageTarget(hitTarget,damage,sourceWeapon);
+        if(s.type==='flecha' && targets.includes(hitTarget)) applyArrowPoison(hitTarget,sourceWeapon);
         if(gameOver) return;
       }
       if(s.x<-20||s.x>W+20||s.y<-20||s.y>H+20) s.dead=true;
@@ -361,11 +476,18 @@ import { createGameUI } from './ui.js?v=28';
     weaponSlots,
     buyWeaponSlot,
     upgradeWeaponSlot,
+    equipDevWeapon,
+    addDevGold,
+    addDevTargetHealth,
     slotPrice: WEAPON_SLOT_PRICE,
     slotUpgradeCost: weaponSlotUpgradeCost,
     maxSlotUpgradeLevel: WEAPON_SLOT_UPGRADE_MAX_LEVEL,
-    slotDamagePerLevel: WEAPON_SLOT_DAMAGE_PER_LEVEL,
-    slotRatePerLevel: WEAPON_SLOT_RATE_PER_LEVEL,
+    fireRepeatHitDamageBase: FIRE_REPEAT_HIT_DAMAGE_BASE,
+    fireRepeatHitDamagePerLevel: FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL,
+    arrowPoisonBaseMaxHpPercent: ARROW_POISON_BASE_MAX_HP_PERCENT,
+    arrowPoisonMaxHpPercentPerLevel: ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL,
+    arrowPoisonDurationSeconds: ARROW_POISON_DURATION_SECONDS,
+    arrowPoisonTickIntervalSeconds: ARROW_POISON_TICK_INTERVAL_SECONDS,
     target,
     moneyPerKill,
     growth
