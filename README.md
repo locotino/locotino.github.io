@@ -1,2 +1,74 @@
-# locotino.github.io
-StackTower jogo treino
+# STACK TOWER
+
+Jogo de torre automática: compre espaços para sortear armas, melhore cada uma e sobreviva às ondas de alvos que orbitam a torre.
+
+## Como rodar
+
+Os arquivos usam módulos ES (`import`), então **não funcionam abrindo o `index.html` com duplo clique** (o navegador bloqueia módulos em `file://`). Use um servidor local:
+
+```bash
+npm start          # ou: python3 -m http.server 8000
+# abra http://localhost:8000
+```
+
+No GitHub Pages funciona normalmente.
+
+## Modo DEV
+
+O painel DEV (equipar arma grátis, +R$ 100.000, +100 de vida nos alvos) só aparece em `localhost` ou com `?dev` na URL, por exemplo `https://seu-usuario.github.io/?dev`.
+
+## Estrutura
+
+```
+index.html        estrutura da página
+style.css         aparência
+js/
+  main.js         ponto de entrada: monta tudo e roda o loop
+  config.js       TODOS os números de balanceamento (só dados)
+  state.js        criação do estado da partida
+  game.js         simulação (update) e ações; não toca no DOM
+  enemies.js      criação de inimigos e movimento orbital
+  waves.js        troca de ondas
+  combat.js       dano, mortes e recompensas
+  targeting.js    escolha de alvo e mira com antecipação
+  weapons.js      torre: giro, recarga e disparo (inclui Tesla)
+  projectiles.js  movimento e colisão dos projéteis
+  effects.js      efeitos: marcas do canhão, veneno da flecha, combo da arma de fogo
+  shop.js         comprar e melhorar espaços de armas
+  progression.js  nível e experiência da torre (dano base e curva de XP)
+  stats.js        valores derivados (dano das armas, cadência, custos, DPS)
+  ui.js           HUD e loja (HTML)
+  renderer.js     desenho no canvas
+  dev.js          ferramentas de teste
+tests/            testes automáticos (rodam no Node, sem navegador)
+```
+
+Regra de ouro: **`game.js` e os módulos de lógica não conhecem o DOM**; `ui.js` e `renderer.js` só **leem** `game.state`. Quando algo importante muda, a lógica marca `state.dirty = true` e o `main.js` manda a interface se atualizar.
+
+## Fórmula de dano
+
+```
+dano base da torre  = TOWER.baseDamage + (nível - 1) × TOWER.damagePerLevel
+dano da arma        = dano da torre × damagePercent/100 × (1 + melhorias × damagePerLevel)
+XP para o próximo nível = round(TOWER_XP.firstLevel × TOWER_XP.growth ^ (nível - 1))
+```
+
+Cada alvo destruído dá `TOWER_XP.perKill` de XP. Tudo fica em `js/config.js`:
+
+- Para deixar **todas** as armas mais fortes (ou mais fracas): mude `TOWER.baseDamage` / `TOWER.damagePerLevel`.
+- Para mexer em **uma** arma: mude só o `damagePercent` dela (300 = 3× o dano da torre).
+- Para subir de nível mais rápido ou mais devagar: `TOWER_XP`.
+
+## Como adicionar uma arma
+
+1. Em `js/config.js`, acrescente uma linha em `WEAPONS` (id, nome, `damagePercent`, cadência, velocidade...).
+2. Cor do cano e do projétil: `BARREL_COLORS` e `SHOT_DRAWERS` em `js/renderer.js`.
+3. Se tiver comportamento próprio: um efeito em `effects.js` e/ou um caso em `weapons.js` / `projectiles.js`.
+4. Texto extra no cartão da arma: `SPECIAL_STATS` em `js/ui.js`.
+5. Rode `npm test` (os testes percorrem todas as armas de `WEAPONS` automaticamente).
+
+## Testes
+
+```bash
+npm test
+```

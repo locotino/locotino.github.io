@@ -7,7 +7,7 @@
 
     <title>STACK TOWER</title>
 
-    <!-- Arquivo de aparência -->
+    <!-- Aparência -->
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -20,7 +20,7 @@
     <b>Novo jogo</b>
     <span>Reiniciar a partida</span>
   </button>
-  <button id="devToggle" type="button" aria-controls="devPanel" aria-expanded="false">
+  <button id="devToggle" type="button" aria-controls="devPanel" aria-expanded="false" hidden>
     <b>DEV</b>
     <span>Ferramentas de teste</span>
   </button>
@@ -29,6 +29,7 @@
     <select id="devWeapon"></select>
     <button id="devEquipWeapon" type="button">Equipar grátis</button>
     <button id="devAddGold" type="button">+ R$ 100.000</button>
+    <button id="devLevelUp" type="button">Torre +1 nível</button>
     <button id="devAddTargetHealth" type="button">Vida dos alvos +100</button>
     <p id="devStatus" role="status" aria-live="polite"></p>
   </div>
@@ -41,12 +42,22 @@
     <div class="stat" id="reward"></div>
     <div class="stat" id="stat"></div>
   </header>
+  <section class="tower-level" aria-label="Nível da torre">
+    <div class="tower-level-info">
+      <b>Torre · nível <span id="towerLevel">1</span></b>
+      <span id="towerDamage"></span>
+      <span id="xpText"></span>
+    </div>
+    <div class="xp-bar" id="xpBar" role="progressbar" aria-label="Experiência da torre" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="xp-fill" id="xpFill"></div>
+    </div>
+  </section>
   <canvas id="c" width="800" height="450" aria-label="Torre atirando em um alvo móvel"></canvas>
   <div class="weapons" id="weapons"></div>
   <p class="hint">Compre um espaço para sortear uma arma. As armas adquiridas atacam automaticamente e antecipam o movimento dos alvos.</p>
 </main>
 
-<script type="module" src="js/game.js?v=38"></script>
+<script type="module" src="js/main.js"></script>
 
 </body>
 </html>

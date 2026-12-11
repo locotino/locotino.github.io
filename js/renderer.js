@@ -1,217 +1,205 @@
-export function draw({
-  ctx, width, height, css, tower, target, targets, range, weapons, barrel, shots, floats, cannonMarks = [], gameOver
-}) {
-  // Limpa o quadro anterior antes de desenhar a cena atual.
-  ctx.clearRect(0, 0, width, height);
+// Desenho do canvas. Só LÊ o estado do jogo.
+import { WEAPONS } from './config.js';
 
-  if (!gameOver) {
-    // Círculo tracejado que mostra o alcance de ataque da torre.
-    ctx.strokeStyle = css('--line');
-    ctx.setLineDash([6, 6]);
-    ctx.lineWidth = 1.5;
+// Cores vêm das variáveis CSS (style.css). São lidas uma vez e relidas se o tema do sistema mudar
+// (antes, getComputedStyle era chamado dezenas de vezes por quadro).
+const CSS_COLORS = ['--line', '--stone', '--stone2', '--ink', '--shot', '--magic', '--ok', '--panel', '--target'];
+const BARREL_COLORS = { flecha: '--stone', fogo: '--shot', canhao: '--ink', raio: '--magic', tesla: '--magic', bume: '--ok' };
+const POISON_GREEN = '#35a853';
+const TARGET_CORE = '#1687ff';
+const TOWER_BASE_RADIUS = 34;
+const TOWER_CORE_RADIUS = 22;
+const HEALTH_BAR_WIDTH = 50;
+
+function readPalette() {
+  const styles = getComputedStyle(document.documentElement);
+  return Object.fromEntries(CSS_COLORS.map(name => [name, styles.getPropertyValue(name).trim()]));
+}
+
+const circle = (ctx, x, y, radius) => { ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); };
+
+// ---------- Projéteis (já transladados e rotacionados para a direção do voo) ----------
+function strokePath(ctx, points, layers) {
+  ctx.lineJoin = 'round';
+  layers.forEach(([color, width]) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
     ctx.beginPath();
-    ctx.arc(tower.x, tower.y, range, 0, Math.PI * 2);
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Base externa da torre.
-    ctx.fillStyle = css('--stone2');
-    ctx.beginPath();
-    ctx.arc(tower.x, tower.y, 34, 0, Math.PI * 2);
-    ctx.fill();
-    // Canos das armas desbloqueadas, apontados na direção calculada pelo jogo.
-    [...weapons].filter(weapon => weapon.on).sort((a, b) => b.w - a.w).forEach(weapon => {
-      ctx.save();
-      ctx.translate(tower.x, tower.y);
-      ctx.rotate(weapon.angle);
-      ctx.fillStyle = css(barrel[weapon.id]);
-      ctx.fillRect(0, -weapon.w / 2, weapon.len, weapon.w);
-      ctx.restore();
-    });
-    // Núcleo da torre, desenhado sobre a base e os canos.
-    ctx.fillStyle = css('--stone');
-    ctx.beginPath();
-    ctx.arc(tower.x, tower.y, 22, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  if (!gameOver) {
-    cannonMarks.forEach(mark=>{
-      ctx.save();
-      ctx.globalAlpha=0.8;
-      ctx.fillStyle=css('--shot');
-      ctx.strokeStyle=css('--ink');
-      ctx.lineWidth=2;
-      ctx.beginPath();
-      ctx.arc(mark.x,mark.y,mark.radius,0,Math.PI*2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle=css('--ink');
-      ctx.beginPath();
-      ctx.arc(mark.x,mark.y,3,0,Math.PI*2);
-      ctx.fill();
-      ctx.restore();
-    });
-  }
-
-  const visibleTargets = targets || (target ? [target] : []);
-  visibleTargets.forEach(enemy => {
-    // Alvo móvel que pisca ao receber dano.
-    ctx.fillStyle = enemy.flash > 0 ? '#fff' : css('--target');
-    ctx.beginPath();
-    ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI * 2);
-    ctx.fill();
-    // O centro fica verde enquanto houver veneno ativo.
-    ctx.fillStyle = enemy.poisonTimeRemaining>0 ? '#35a853' : '#1687ff';
-    ctx.beginPath();
-    ctx.arc(enemy.x, enemy.y, enemy.r * 0.55, 0, Math.PI * 2);
-    ctx.fill();
-    // Contorno da marca central.
-    ctx.strokeStyle = css('--panel');
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(enemy.x, enemy.y, enemy.r * 0.55, 0, Math.PI * 2);
-    ctx.stroke();
-    // Barra de vida: fundo completo e preenchimento proporcional à vida restante.
-    const barWidth = 50;
-    const healthPercent = Math.max(0, enemy.hp / enemy.maxHp);
-    ctx.fillStyle = css('--line');
-    ctx.fillRect(enemy.x - barWidth / 2, enemy.y - enemy.r - 12, barWidth, 6);
-    ctx.fillStyle = css('--ok');
-    ctx.fillRect(enemy.x - barWidth / 2, enemy.y - enemy.r - 12, barWidth * healthPercent, 6);
   });
+}
 
-  // Desenha cada projétil na posição e rotação atuais.
-  shots.forEach(shot => {
-    if (shot.type === 'tesla') {
-      ctx.save();
-      ctx.globalAlpha=Math.max(0,1-shot.age/shot.duration);
-      shot.segments.forEach(segment=>{
-        const dx=segment.toX-segment.fromX, dy=segment.toY-segment.fromY;
-        const length=Math.hypot(dx,dy)||1;
-        const points=[{x:segment.fromX,y:segment.fromY}];
-        for(let i=1;i<5;i++){
-          const progress=i/5,offset=(Math.random()-0.5)*12;
-          points.push({
-            x:segment.fromX+dx*progress-dy/length*offset,
-            y:segment.fromY+dy*progress+dx/length*offset
-          });
-        }
-        points.push({x:segment.toX,y:segment.toY});
-        [[css('--magic'),4],['#fff',1.5]].forEach(([color,lineWidth])=>{
-          ctx.strokeStyle=color;
-          ctx.lineWidth=lineWidth;
-          ctx.lineJoin='round';
-          ctx.beginPath();
-          points.forEach((point,index)=>
-            index ? ctx.lineTo(point.x,point.y) : ctx.moveTo(point.x,point.y)
-          );
-          ctx.stroke();
-        });
-      });
-      ctx.restore();
-      return;
+const SHOT_DRAWERS = {
+  // Haste, penas e ponta.
+  flecha(ctx, p) {
+    ctx.strokeStyle = p['--ink'];
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(6, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-19, -3); ctx.moveTo(-14, 0); ctx.lineTo(-19, 3); ctx.stroke();
+    ctx.fillStyle = p['--stone2'];
+    ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(4, -4); ctx.lineTo(4, 4); ctx.fill();
+  },
+  // Contorno roxo e núcleo branco; os pontos variam a cada quadro para parecer eletricidade.
+  raio(ctx, p) {
+    const points = [[-38, 0]];
+    for (let x = -32; x <= 0; x += 6) points.push([x, x < 0 ? (Math.random() - 0.5) * 10 : 0]);
+    strokePath(ctx, points, [[p['--magic'], 4], ['#fff', 1.5]]);
+  },
+  // V girando durante o voo.
+  bume(ctx, p, shot) {
+    ctx.rotate((shot.age || 0) * 18);
+    ctx.strokeStyle = p['--shot'];
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(-8, -9); ctx.lineTo(6, 0); ctx.lineTo(-8, 9); ctx.stroke();
+  },
+  // Bala com contorno e brilho interno.
+  canhao(ctx, p, shot) {
+    ctx.fillStyle = p['--stone2'];
+    ctx.strokeStyle = p['--ink'];
+    ctx.lineWidth = 2;
+    circle(ctx, 0, 0, shot.r); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = p['--stone'];
+    circle(ctx, -3, -3, 3); ctx.fill();
+  },
+  // Padrão (arma de fogo): rastro translúcido e esfera.
+  default(ctx, p, shot) {
+    ctx.strokeStyle = p['--shot'];
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(0, 0); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = p['--shot'];
+    circle(ctx, 0, 0, shot.r); ctx.fill();
+  }
+};
+
+// Choque da Tesla: um raio irregular entre cada par de alvos, que some rápido.
+function drawTesla(ctx, p, shot) {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, 1 - shot.age / shot.duration);
+  shot.segments.forEach(({ fromX, fromY, toX, toY }) => {
+    const dx = toX - fromX, dy = toY - fromY;
+    const length = Math.hypot(dx, dy) || 1;
+    const points = [[fromX, fromY]];
+    for (let i = 1; i < 5; i++) {
+      const progress = i / 5, offset = (Math.random() - 0.5) * 12;
+      points.push([fromX + dx * progress - dy / length * offset, fromY + dy * progress + dx / length * offset]);
     }
+    points.push([toX, toY]);
+    strokePath(ctx, points, [[p['--magic'], 4], ['#fff', 1.5]]);
+  });
+  ctx.restore();
+}
+
+// ---------- Cena ----------
+function drawTower(ctx, p, state) {
+  const { tower, weapons, stats } = state;
+  ctx.strokeStyle = p['--line'];
+  ctx.setLineDash([6, 6]);
+  ctx.lineWidth = 1.5;
+  circle(ctx, tower.x, tower.y, stats.range); ctx.stroke(); // alcance
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = p['--stone2'];
+  circle(ctx, tower.x, tower.y, TOWER_BASE_RADIUS); ctx.fill();
+  [...weapons].filter(weapon => weapon.on).sort((a, b) => b.w - a.w).forEach(weapon => {
+    ctx.save();
+    ctx.translate(tower.x, tower.y);
+    ctx.rotate(weapon.angle);
+    ctx.fillStyle = p[BARREL_COLORS[weapon.id]];
+    ctx.fillRect(0, -weapon.w / 2, weapon.len, weapon.w);
+    ctx.restore();
+  });
+  ctx.fillStyle = p['--stone'];
+  circle(ctx, tower.x, tower.y, TOWER_CORE_RADIUS); ctx.fill();
+}
+
+function drawCannonMarks(ctx, p, marks) {
+  marks.forEach(mark => {
+    ctx.save();
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = p['--shot'];
+    ctx.strokeStyle = p['--ink'];
+    ctx.lineWidth = 2;
+    circle(ctx, mark.x, mark.y, mark.radius); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = p['--ink'];
+    circle(ctx, mark.x, mark.y, 3); ctx.fill();
+    ctx.restore();
+  });
+}
+
+function drawEnemies(ctx, p, targets) {
+  targets.forEach(enemy => {
+    ctx.fillStyle = enemy.flash > 0 ? '#fff' : p['--target']; // pisca ao receber dano
+    circle(ctx, enemy.x, enemy.y, enemy.r); ctx.fill();
+    ctx.fillStyle = enemy.poisonTimeRemaining > 0 ? POISON_GREEN : TARGET_CORE; // verde = envenenado
+    circle(ctx, enemy.x, enemy.y, enemy.r * 0.55); ctx.fill();
+    ctx.strokeStyle = p['--panel'];
+    ctx.lineWidth = 3;
+    circle(ctx, enemy.x, enemy.y, enemy.r * 0.55); ctx.stroke();
+
+    const barY = enemy.y - enemy.r - 12;
+    const healthPercent = Math.max(0, enemy.hp / enemy.maxHp);
+    ctx.fillStyle = p['--line'];
+    ctx.fillRect(enemy.x - HEALTH_BAR_WIDTH / 2, barY, HEALTH_BAR_WIDTH, 6);
+    ctx.fillStyle = p['--ok'];
+    ctx.fillRect(enemy.x - HEALTH_BAR_WIDTH / 2, barY, HEALTH_BAR_WIDTH * healthPercent, 6);
+  });
+}
+
+function drawShots(ctx, p, shots) {
+  shots.forEach(shot => {
+    if (shot.type === 'tesla') return drawTesla(ctx, p, shot);
     ctx.save();
     ctx.translate(shot.x, shot.y);
     ctx.rotate(Math.atan2(shot.vy, shot.vx));
-    if (shot.type === 'flecha') {
-      // Flecha com haste, penas e ponta.
-      ctx.strokeStyle = css('--ink');
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-14, 0);
-      ctx.lineTo(6, 0);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-14, 0);
-      ctx.lineTo(-19, -3);
-      ctx.moveTo(-14, 0);
-      ctx.lineTo(-19, 3);
-      ctx.stroke();
-      ctx.fillStyle = css('--stone2');
-      ctx.beginPath();
-      ctx.moveTo(11, 0);
-      ctx.lineTo(4, -4);
-      ctx.lineTo(4, 4);
-      ctx.fill();
-    } else if (shot.type === 'raio') {
-      // Raio com contorno roxo e núcleo branco; os pontos variam para simular eletricidade.
-      const points = [[-38, 0]];
-      for (let x = -32; x <= 0; x += 6) {
-        points.push([x, x < 0 ? (Math.random() - 0.5) * 10 : 0]);
-      }
-      ctx.lineJoin = 'round';
-      [[css('--magic'), 4], ['#fff', 1.5]].forEach(([color, lineWidth]) => {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = lineWidth;
-        ctx.beginPath();
-        points.forEach((point, index) =>
-          index ? ctx.lineTo(point[0], point[1]) : ctx.moveTo(point[0], point[1])
-        );
-        ctx.stroke();
-      });
-    } else if (shot.type === 'bume') {
-      // Bumerangue em forma de V, girando durante o voo.
-      ctx.rotate((shot.age || 0) * 18);
-      ctx.strokeStyle = css('--shot');
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-8, -9);
-      ctx.lineTo(6, 0);
-      ctx.lineTo(-8, 9);
-      ctx.stroke();
-    } else if (shot.type === 'canhao') {
-      // Bala de canhão com contorno e brilho interno.
-      ctx.fillStyle = css('--stone2');
-      ctx.strokeStyle = css('--ink');
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, shot.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = css('--stone');
-      ctx.beginPath();
-      ctx.arc(-3, -3, 3, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      // Outros projéteis: rastro translúcido e esfera principal.
-      ctx.strokeStyle = css('--shot');
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.6;
-      ctx.beginPath();
-      ctx.moveTo(-18, 0);
-      ctx.lineTo(0, 0);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = css('--shot');
-      ctx.beginPath();
-      ctx.arc(0, 0, shot.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    (SHOT_DRAWERS[shot.type] || SHOT_DRAWERS.default)(ctx, p, shot);
     ctx.restore();
   });
+}
 
-  // Mensagens flutuantes de dano e eventos, desaparecendo conforme o tempo passa.
+function drawFloats(ctx, p, floats) {
   ctx.font = 'bold 15px Trebuchet MS, sans-serif';
   ctx.textAlign = 'center';
   floats.forEach(float => {
     ctx.globalAlpha = Math.min(1, float.t * 2);
-    ctx.fillStyle = float.poison ? '#35a853' : float.gold ? css('--shot') : css('--ink');
+    ctx.fillStyle = float.poison ? POISON_GREEN : float.gold ? p['--shot'] : p['--ink'];
     ctx.fillText(float.txt, float.x, float.y);
   });
-  if (gameOver) {
-    ctx.fillStyle = 'rgba(0,0,0,.68)';
-    ctx.fillRect(0, 0, width, height);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 42px Trebuchet MS, sans-serif';
-    ctx.fillText('FIM DE JOGO', width / 2, height / 2);
-    ctx.font = '20px Trebuchet MS, sans-serif';
-    ctx.fillText('A torre foi derrotada', width / 2, height / 2 + 36);
-  }
-  // Restaura a opacidade para o próximo quadro.
   ctx.globalAlpha = 1;
+}
+
+function drawGameOver(ctx, width, height) {
+  ctx.fillStyle = 'rgba(0,0,0,.68)';
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 42px Trebuchet MS, sans-serif';
+  ctx.fillText('FIM DE JOGO', width / 2, height / 2);
+  ctx.font = '20px Trebuchet MS, sans-serif';
+  ctx.fillText('A torre foi derrotada', width / 2, height / 2 + 36);
+}
+
+export function createRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+  let palette = readPalette();
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { palette = readPalette(); });
+
+  function draw(state) {
+    const { width, height } = state;
+    ctx.clearRect(0, 0, width, height);
+    if (!state.gameOver) {
+      drawTower(ctx, palette, state);
+      drawCannonMarks(ctx, palette, state.cannonMarks);
+    }
+    drawEnemies(ctx, palette, state.targets);
+    drawShots(ctx, palette, state.shots);
+    drawFloats(ctx, palette, state.floats);
+    if (state.gameOver) drawGameOver(ctx, width, height);
+    ctx.globalAlpha = 1;
+  }
+  return { draw };
 }

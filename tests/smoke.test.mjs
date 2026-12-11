@@ -1,0 +1,193 @@
+// Testes da simulação (sem navegador). Rode com:  npm test   (ou: node --test)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame } from '../js/game.js';
+import { growth, waveHpFor } from '../js/enemies.js';
+import { towerDamage, xpToNextLevel, gainXp } from '../js/progression.js';
+import { weaponDamage } from '../js/stats.js';
+import { assignWeaponToSlot, upgradeWeaponSlot, buyWeaponSlot } from '../js/shop.js';
+import { addGold, addTargetHealth, equipFree, levelUpTower } from '../js/dev.js';
+import {
+  WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
+  MONEY_PER_KILL, ENEMIES_PER_WAVE, WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP
+} from '../js/config.js';
+
+const SIZE = { width: 800, height: 450 };
+const newGame = () => createGame(SIZE);
+const run = (game, seconds, dt = 1 / 60) => { for (let t = 0; t < seconds; t += dt) game.update(dt); };
+
+function assertSane(state) {
+  for (const e of state.targets) {
+    assert.ok(Number.isFinite(e.x) && Number.isFinite(e.y) && Number.isFinite(e.hp), 'alvo com valor inválido');
+    assert.ok(e.hp > 0, 'alvo morto ainda na lista');
+  }
+  for (const s of state.shots) if (s.type !== 'tesla') assert.ok(Number.isFinite(s.x) && Number.isFinite(s.y), 'projétil inválido');
+  assert.equal(state.stats.aliveTargets, state.targets.length);
+}
+
+test('config não é alterado pelo jogo', () => {
+  const before = JSON.stringify([WEAPONS, INITIAL_STATS]);
+  const game = newGame();
+  equipFree(game.state, 'flecha'); addGold(game.state); run(game, 30);
+  assert.equal(JSON.stringify([WEAPONS, INITIAL_STATS]), before);
+});
+
+test('vida dos alvos cresce de forma composta a cada onda (valores vêm do config)', () => {
+  const g = ENEMY.hpGrowthPerWave;
+  assert.equal(growth(1), 1);
+  assert.ok(Math.abs(growth(2) - (1 + g)) < 1e-12);
+  assert.equal(waveHpFor(1), ENEMY.baseHp);
+  assert.equal(waveHpFor(5), Math.round(ENEMY.baseHp * (1 + g) ** 4));
+});
+
+test('início da partida', () => {
+  const { state } = newGame();
+  assert.equal(state.targets.length, ENEMIES_PER_WAVE);
+  assert.equal(state.stats.wave, 1);
+  assert.equal(STARTING_MONEY, WEAPON_SLOT_COUNT * WEAPON_SLOT_PRICE);
+  assert.equal(state.stats.gold, INITIAL_STATS.gold);
+  assert.ok(state.weapons.every(w => !w.on));
+});
+
+for (const base of WEAPONS) {
+  test(`arma "${base.id}" dispara e causa dano (nível 0 e máximo)`, () => {
+    for (const level of [0, WEAPON_SLOT_UPGRADE_MAX_LEVEL]) {
+      const game = newGame();
+      const { state } = game;
+      equipFree(state, base.id);
+      addGold(state, 1e6);
+      for (let i = 0; i < level; i++) upgradeWeaponSlot(state, 0);
+      run(game, 45);
+      const weapon = state.weapons.find(w => w.id === base.id);
+      assert.ok(weapon.damageTotal > 0, `${base.id} nível ${level} não causou dano`);
+      assertSane(state);
+    }
+  });
+}
+
+test('recompensa é paga uma vez por morte', () => {
+  const game = newGame();
+  const { state } = game;
+  equipFree(state, 'tesla');
+  state.stats.level = 300; // torre forte: mata rápido, inclusive vários alvos por choque
+  run(game, 30);
+  assert.ok(state.stats.kills > 0);
+  assert.equal(state.stats.gold, INITIAL_STATS.gold + state.stats.kills * MONEY_PER_KILL);
+});
+
+test('limpar a onda inicia outra e descarta projéteis', () => {
+  const game = newGame();
+  const { state } = game;
+  equipFree(state, 'raio');
+  state.stats.level = 50000; // dano enorme: limpa a onda de uma vez
+  run(game, 20);
+  assert.ok(state.stats.wave > 1);
+  assertSane(state);
+});
+
+test('passar o tempo da onda cria mais inimigos; excesso encerra a partida', () => {
+  const game = newGame();
+  run(game, 61);
+  assert.equal(game.state.stats.wave, 2);
+  assert.equal(game.state.targets.length, ENEMIES_PER_WAVE * 2);
+  run(game, 60 * 8);
+  assert.ok(game.state.gameOver);
+});
+
+test('compra e melhoria respeitam o dinheiro', () => {
+  const game = newGame();
+  const { state } = game;
+  state.stats.gold = WEAPON_SLOT_PRICE - 1;
+  buyWeaponSlot(state, 0);
+  assert.equal(state.weaponSlots[0].weapon, null);
+  state.stats.gold = WEAPON_SLOT_PRICE * 2;
+  buyWeaponSlot(state, 0);
+  assert.ok(state.weaponSlots[0].weapon);
+  assert.equal(state.stats.gold, WEAPON_SLOT_PRICE);
+});
+
+test('reset cria um estado novo e a UI é avisada', () => {
+  const game = newGame();
+  equipFree(game.state, 'flecha'); run(game, 10);
+  game.reset();
+  assert.equal(game.state.stats.kills, 0);
+  assert.ok(game.state.weapons.every(w => !w.on));
+  assert.equal(game.state.dirty, true);
+});
+
+test('dev: vida extra nos alvos', () => {
+  const { state } = newGame();
+  assert.equal(addTargetHealth(state), true);
+  assert.ok(state.targets.every(e => e.maxHp === ENEMY.baseHp + 100 && e.hp === ENEMY.baseHp + 100));
+});
+
+// ---------- Torre: nível, experiência e dano em porcentagem ----------
+test('dano base da torre cresce linearmente com o nível', () => {
+  assert.equal(towerDamage(1), TOWER.baseDamage);
+  assert.equal(towerDamage(11), TOWER.baseDamage + 10 * TOWER.damagePerLevel);
+});
+
+test('XP necessário segue a curva do config', () => {
+  assert.equal(xpToNextLevel(1), TOWER_XP.firstLevel);
+  assert.equal(xpToNextLevel(3), Math.round(TOWER_XP.firstLevel * TOWER_XP.growth ** 2));
+});
+
+test('dano da arma = dano da torre × porcentagem × melhorias', () => {
+  const { state } = newGame();
+  for (const weapon of state.weapons) {
+    const expected = (level, slotLevel) => Math.max(1, Math.round(
+      towerDamage(level) * weapon.damagePercent / 100 * (1 + slotLevel * weapon.damagePerLevel)));
+    state.stats.level = 1; weapon.slotLevel = 0;
+    assert.equal(weaponDamage(state, weapon), expected(1, 0), `${weapon.id} nível 1`);
+    state.stats.level = 20; weapon.slotLevel = 5;
+    assert.equal(weaponDamage(state, weapon), expected(20, 5), `${weapon.id} nível 20`);
+  }
+});
+
+test('dobrar a porcentagem da arma dobra o dano (balanceamento por um número só)', () => {
+  const { state } = newGame();
+  const weapon = { ...state.weapons[0], slotLevel: 0 };
+  const base = weaponDamage(state, weapon);
+  assert.equal(weaponDamage(state, { ...weapon, damagePercent: weapon.damagePercent * 2 }), base * 2);
+});
+
+test('subir de nível aumenta o dano de todas as armas', () => {
+  const { state } = newGame();
+  const before = state.weapons.map(w => weaponDamage(state, w));
+  levelUpTower(state);
+  assert.equal(state.stats.level, 2);
+  state.weapons.forEach((w, i) => assert.ok(weaponDamage(state, w) > before[i], w.id));
+});
+
+test('gainXp sobe vários níveis de uma vez e guarda o excedente', () => {
+  const { state } = newGame();
+  const total = xpToNextLevel(1) + xpToNextLevel(2) + 7;
+  gainXp(state, total);
+  assert.equal(state.stats.level, 3);
+  assert.equal(state.stats.xp, 7);
+  assert.ok(state.floats.some(f => /nível 3/.test(f.txt)));
+});
+
+test('cada alvo destruído dá XP e dinheiro; o XP só vem de mortes', () => {
+  const game = newGame();
+  const { state } = game;
+  equipFree(state, 'raio');
+  state.stats.level = 1000;
+  const startLevel = state.stats.level;
+  run(game, 0.01);
+  assert.equal(state.stats.kills === 0 ? state.stats.xp : -1, 0, 'sem mortes, sem XP');
+  run(game, 20);
+  const earned = state.stats.kills * TOWER_XP.perKill;
+  let xp = earned, level = startLevel;
+  while (xp >= xpToNextLevel(level)) { xp -= xpToNextLevel(level); level++; }
+  assert.equal(state.stats.level, level);
+  assert.equal(state.stats.xp, xp);
+});
+
+test('nova partida recomeça no nível 1 sem XP', () => {
+  const game = newGame();
+  levelUpTower(game.state);
+  game.reset();
+  assert.equal(game.state.stats.level, 1);
+  assert.equal(game.state.stats.xp, 0);
+});

@@ -1,0 +1,66 @@
+// Torre: mira, disparo e recarga de cada arma equipada.
+import { AIM, TESLA_FLASH_SECONDS, WEAPON_SLOT_UPGRADE_MAX_LEVEL } from './config.js';
+import { weaponDamage, weaponCooldown } from './stats.js';
+import { acquireTarget, aimAngle, distanceToTower } from './targeting.js';
+import { damageTarget } from './combat.js';
+
+const normalizeAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+// Tesla: o choque salta de alvo em alvo (sempre para o mais próximo do anterior).
+function fireTesla(state, weapon, primary) {
+  // Nível máximo: o choque atinge todos os alvos vivos.
+  const maxTargets = weapon.slotLevel >= WEAPON_SLOT_UPGRADE_MAX_LEVEL
+    ? state.targets.length
+    : Math.min(state.targets.length, weapon.slotLevel + 1);
+  const hits = [primary];
+  while (hits.length < maxTargets) {
+    const previous = hits[hits.length - 1];
+    const next = state.targets.reduce((nearest, enemy) => {
+      if (hits.includes(enemy)) return nearest;
+      return !nearest || Math.hypot(enemy.x - previous.x, enemy.y - previous.y) <
+        Math.hypot(nearest.x - previous.x, nearest.y - previous.y) ? enemy : nearest;
+    }, null);
+    if (!next) break;
+    hits.push(next);
+  }
+
+  const segments = hits.map((enemy, index) => {
+    const from = index === 0 ? state.tower : hits[index - 1];
+    return { fromX: from.x, fromY: from.y, toX: enemy.x, toY: enemy.y };
+  });
+  state.shots.push({ type: 'tesla', age: 0, duration: TESLA_FLASH_SECONDS, segments });
+
+  const damage = weaponDamage(state, weapon);
+  hits.forEach(enemy => damageTarget(state, enemy, damage, weapon));
+}
+
+function fireWeapon(state, weapon, enemy) {
+  if (weapon.id === 'tesla') return fireTesla(state, weapon, enemy);
+  const muzzle = weapon.len - 4;
+  state.shots.push({
+    x: state.tower.x + Math.cos(weapon.angle) * muzzle,
+    y: state.tower.y + Math.sin(weapon.angle) * muzzle,
+    vx: Math.cos(weapon.angle) * weapon.speed,
+    vy: Math.sin(weapon.angle) * weapon.speed,
+    type: weapon.id,
+    r: weapon.r,
+    dmg: weaponDamage(state, weapon),
+    targetId: enemy.id
+  });
+}
+
+export function updateWeapons(state, dt) {
+  for (const weapon of state.weapons) {
+    if (!weapon.on) continue;
+    const target = acquireTarget(state, weapon);
+    if (!target || distanceToTower(state, target) > state.stats.range) continue;
+
+    const error = normalizeAngle(aimAngle(state, weapon, target) - weapon.angle);
+    weapon.angle = normalizeAngle(weapon.angle + error * Math.min(1, dt * AIM.turnSpeed));
+    weapon.cool -= dt;
+    if (weapon.cool <= 0 && Math.abs(error) < AIM.tolerance) {
+      fireWeapon(state, weapon, target);
+      weapon.cool = weaponCooldown(state, weapon);
+    }
+  }
+}
