@@ -99,11 +99,17 @@ function drawWave(ctx, p, shot) {
   ctx.globalAlpha = Math.max(0.25, 1 - shot.radius / shot.maxRadius * 0.6);
   ctx.strokeStyle = p['--magic'];
   ctx.lineWidth = shot.thickness;
-  ctx.beginPath();
-  ctx.arc(
-    shot.centerX, shot.centerY, shot.radius,
-    shot.angle - shot.arcWidth / 2, shot.angle + shot.arcWidth / 2
-  );
+  ctx.lineCap = 'round';
+  if (shot.arcWidth >= Math.PI * 2 - 1e-10) {
+    circle(ctx, shot.centerX, shot.centerY, shot.radius);
+    ctx.closePath();
+  } else {
+    ctx.beginPath();
+    ctx.arc(
+      shot.centerX, shot.centerY, shot.radius,
+      shot.angle - shot.arcWidth / 2, shot.angle + shot.arcWidth / 2
+    );
+  }
   ctx.stroke();
   ctx.restore();
 }

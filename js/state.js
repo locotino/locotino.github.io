@@ -30,6 +30,7 @@ export function createState({ width, height }) {
       level: 1,          // nível da torre
       xp: 0,             // experiência dentro do nível atual
       kills: 0,
+      killsTowardNextWave: 0,
       wave: 1,
       aliveTargets: 0,
       waveTimeRemaining: WAVE_DURATION_SECONDS
@@ -37,6 +38,7 @@ export function createState({ width, height }) {
     weapons: WEAPONS.map(createWeaponState),
     weaponSlots: Array.from({ length: WEAPON_SLOT_COUNT }, () => ({ weapon: null, level: 0 })),
     targets: [],
+    enemySpawnQueue: [],
     shots: [],
     floats: [],        // textos flutuantes (dano, recompensas, avisos)
     cannonMarks: [],

@@ -45,19 +45,21 @@ export const TOWER = Object.freeze({
 // Experiência: cada alvo destruído dá XP. Para passar do nível L ao L+1 são necessários
 // round(firstLevel × growth^(L - 1)) pontos.
 export const TOWER_XP = Object.freeze({
-  perKill: 10,         // XP por alvo destruído
+  perKill: 15,         // XP por alvo destruído
   firstLevel: 50,      // XP para ir do nível 1 ao 2
   growth: 1.25         // cada nível exige 25% mais XP que o anterior
 });
 
 // ---------- Ondas e inimigos ----------
-export const ENEMIES_PER_WAVE = 5;       // inimigos criados em cada onda
+export const ENEMIES_PER_WAVE = 15;      // inimigos criados em cada onda
+export const ENEMY_SPAWN_INTERVAL_SECONDS = 0.5; // intervalo entre aparições
 export const MAX_LIVE_TARGETS = 40;      // a partida termina quando os alvos vivos passam disso
-export const WAVE_DURATION_SECONDS = 60; // tempo máximo de cada onda
-export const MONEY_PER_KILL = 10;        // dinheiro por alvo destruído
+export const WAVE_DURATION_SECONDS = 40; // tempo máximo de cada onda
+export const MONEY_PER_KILL = 15;        // dinheiro por alvo destruído
 
 export const ENEMY = Object.freeze({
   orbitRadius: 170,   // distância à torre
+  spawnAngle: -Math.PI / 2, // todos surgem inicialmente na mesma posição
   radius: 20,
   baseHp: 150,          // vida na onda 1
   hpGrowthPerWave: 0.06, // crescimento composto por onda

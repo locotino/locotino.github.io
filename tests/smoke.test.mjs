@@ -10,10 +10,12 @@ import { updateShots } from '../js/projectiles.js';
 import { updateWeapons } from '../js/weapons.js';
 import { aimAngle } from '../js/targeting.js';
 import { advanceWave, WAVE_END } from '../js/waves.js';
+import { damageTarget } from '../js/combat.js';
 import { addGold, addTargetHealth, equipFree, levelUpTower } from '../js/dev.js';
 import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
-  MONEY_PER_KILL, ENEMIES_PER_WAVE, WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP
+  MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
+  WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP
 } from '../js/config.js';
 
 const SIZE = { width: 800, height: 450 };
@@ -46,11 +48,34 @@ test('vida dos alvos cresce de forma composta a cada onda (valores vêm do confi
 
 test('início da partida', () => {
   const { state } = newGame();
-  assert.equal(state.targets.length, ENEMIES_PER_WAVE);
+  assert.equal(state.targets.length, 1);
+  assert.equal(state.enemySpawnQueue[0].remaining, ENEMIES_PER_WAVE - 1);
   assert.equal(state.stats.wave, 1);
   assert.equal(STARTING_MONEY, WEAPON_SLOT_COUNT * WEAPON_SLOT_PRICE);
   assert.equal(state.stats.gold, INITIAL_STATS.gold);
   assert.ok(state.weapons.every(w => !w.on));
+});
+
+test('inimigos aparecem um por vez no mesmo ponto inicial', () => {
+  const game = newGame();
+  const { state } = game;
+  const initialPosition = { x: state.targets[0].x, y: state.targets[0].y };
+
+  game.update(1);
+
+  assert.equal(state.targets.length, 2);
+  assert.equal(state.targets[1].x, initialPosition.x);
+  assert.equal(state.targets[1].y, initialPosition.y);
+  assert.equal(state.enemySpawnQueue[0].remaining, ENEMIES_PER_WAVE - 2);
+});
+
+test('a onda cria os 15 inimigos ao longo do tempo', () => {
+  const game = newGame();
+
+  run(game, ENEMY_SPAWN_INTERVAL_SECONDS * ENEMIES_PER_WAVE);
+
+  assert.equal(game.state.targets.length, ENEMIES_PER_WAVE);
+  assert.equal(game.state.enemySpawnQueue.length, 0);
 });
 
 for (const base of WEAPONS) {
@@ -77,6 +102,27 @@ test('recompensa é paga uma vez por morte', () => {
   run(game, 30);
   assert.ok(state.stats.kills > 0);
   assert.equal(state.stats.gold, INITIAL_STATS.gold + state.stats.kills * MONEY_PER_KILL);
+});
+
+test('a cada 15 abates começa outra onda mesmo com inimigos vivos', () => {
+  const game = newGame();
+  const { state } = game;
+  run(game, ENEMIES_PER_WAVE);
+  const extraTargets = state.targets.slice(0, 5).map((enemy, index) => ({
+    ...enemy,
+    id: state.nextEnemyId + index
+  }));
+  state.nextEnemyId += extraTargets.length;
+  state.targets.push(...extraTargets);
+  state.stats.aliveTargets = state.targets.length;
+
+  for (const enemy of state.targets.slice(0, ENEMIES_PER_WAVE)) {
+    damageTarget(state, enemy, enemy.hp + 1, null);
+  }
+
+  assert.equal(state.stats.wave, 2);
+  assert.equal(state.stats.killsTowardNextWave, 0);
+  assert.equal(state.targets.length, 6);
 });
 
 test('limpar a onda inicia outra e descarta tiros de raio', () => {
@@ -108,7 +154,7 @@ test('passar o tempo da onda cria mais inimigos; excesso encerra a partida', () 
   const game = newGame();
   run(game, 61);
   assert.equal(game.state.stats.wave, 2);
-  assert.equal(game.state.targets.length, ENEMIES_PER_WAVE * 2);
+  assert.ok(game.state.targets.length > ENEMIES_PER_WAVE);
   run(game, 60 * 8);
   assert.ok(game.state.gameOver);
 });
@@ -274,6 +320,19 @@ test('onda acerta alvos no arco e cobre o círculo no nível máximo', () => {
 
   updateShots(state, 0.5);
   assert.ok(state.targets.every(enemy => enemy.hp < 1000));
+  const lateTarget = {
+    ...state.targets[0],
+    id: 9999,
+    x: state.tower.x - 150,
+    y: state.tower.y,
+    theta: Math.PI,
+    hp: 1000,
+    maxHp: 1000
+  };
+  state.targets.push(lateTarget);
+  state.stats.aliveTargets = state.targets.length;
+  updateShots(state, 0.01);
+  assert.ok(lateTarget.hp < 1000);
   updateShots(state, 0.1);
   assert.equal(state.shots.length, 0);
 });

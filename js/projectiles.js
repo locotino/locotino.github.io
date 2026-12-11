@@ -61,10 +61,11 @@ function moveWave(state, shot, dt, shots) {
     if (shot.hitIds.includes(enemy.id)) continue;
     const dx = enemy.x - shot.centerX, dy = enemy.y - shot.centerY;
     const distance = Math.hypot(dx, dy);
-    if (distance + enemy.r < previousRadius ||
-        distance - enemy.r > shot.radius) continue;
-
-    if (!fullCircle) {
+    if (fullCircle) {
+      if (distance - enemy.r > shot.radius) continue;
+    } else {
+      if (distance + enemy.r < previousRadius ||
+          distance - enemy.r > shot.radius) continue;
       const enemyAngle = Math.atan2(dy, dx);
       const enemyAngularRadius = Math.asin(Math.min(1, enemy.r / Math.max(distance, enemy.r)));
       const difference = Math.atan2(

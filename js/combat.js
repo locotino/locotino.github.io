@@ -1,5 +1,5 @@
 // Dano, mortes e recompensas.
-import { TOWER_XP } from './config.js';
+import { ENEMIES_PER_WAVE, TOWER_XP } from './config.js';
 import { moneyPerKill } from './stats.js';
 import { gainXp } from './progression.js';
 import { advanceWave, WAVE_END } from './waves.js';
@@ -24,6 +24,7 @@ function killTarget(state, enemy) {
   const { stats, targets, floats } = state;
   const reward = moneyPerKill();
   stats.kills++;
+  stats.killsTowardNextWave++;
   stats.gold += reward;
   gainXp(state, TOWER_XP.perKill);
   floats.push({ x: enemy.x, y: enemy.y - enemy.r - 16, t: 1, txt: `+R$ ${reward}`, gold: true });
@@ -41,6 +42,12 @@ function killTarget(state, enemy) {
     }
   }
 
-  if (targets.length === 0) advanceWave(state, WAVE_END.CLEARED);
+  while (stats.killsTowardNextWave >= ENEMIES_PER_WAVE) {
+    stats.killsTowardNextWave -= ENEMIES_PER_WAVE;
+    advanceWave(state, WAVE_END.KILL_LIMIT);
+  }
+  if (targets.length === 0 && state.enemySpawnQueue.length === 0) {
+    advanceWave(state, WAVE_END.CLEARED);
+  }
   state.dirty = true;
 }

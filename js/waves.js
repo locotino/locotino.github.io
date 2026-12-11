@@ -2,7 +2,11 @@ import { WAVE_DURATION_SECONDS } from './config.js';
 import { spawnWave, waveHpFor } from './enemies.js';
 
 // Motivo pelo qual a onda terminou.
-export const WAVE_END = Object.freeze({ TIMEOUT: 'timeout', CLEARED: 'cleared' });
+export const WAVE_END = Object.freeze({
+  TIMEOUT: 'timeout',
+  CLEARED: 'cleared',
+  KILL_LIMIT: 'kill-limit'
+});
 
 export function advanceWave(state, reason) {
   const { stats, tower, floats } = state;
