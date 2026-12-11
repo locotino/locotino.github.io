@@ -78,6 +78,18 @@ python tools/balance_sim.py                        # DPS, tempo para matar e cus
 python tools/balance_sim.py --sim --segundos 1200  # partida simulada (torre automática)
 ```
 
+## Som
+
+O efeito de morte de alvo está em `assets/audio/morte-alvo.m4a` (gravação do próprio autor,
+1,4 s). `js/combat.js` só **enfileira** `'morteAlvo'` em `state.sounds`; quem toca é
+`js/audio.js`, chamado pelo laço principal em `js/main.js`. Por isso a simulação continua
+testável sem DOM e o som nunca atrasa a partida.
+
+- O navegador só libera áudio depois de um gesto: o primeiro clique ou tecla da página
+  destrava os sons (antes disso, nada toca).
+- No máximo 8 sons por segundo, para o canhão matando vários alvos num quadro só não estourar.
+- O botão "Som: ligado/desligado" da barra lateral grava a escolha em `localStorage`.
+
 ## Chefe (BOSS)
 
 A cada **5 ondas** (5, 10, 15...) nasce um alvo especial, depois dos comuns:

@@ -244,6 +244,30 @@ test('chefe vivo conta no limite de alvos vivos (e pode encerrar a partida)', ()
   assert.ok(liveSlotsUsed(state.targets) > MAX_LIVE_TARGETS);
 });
 
+test('cada alvo morto pede o som de morte (a simulação só enfileira)', () => {
+  const game = newGame();
+  const { state } = game;
+  run(game, 2);
+  const alvo = state.targets[0];
+  assert.ok(alvo, 'deveria haver um alvo vivo');
+  assert.deepEqual(state.sounds, [], 'a fila começa vazia');
+  damageTarget(state, alvo, alvo.hp + 1, null);
+  assert.deepEqual(state.sounds, ['morteAlvo'], 'a morte pede o som uma vez');
+
+  // a fila só cresce: quem toca é o laço principal (js/audio.js), não a simulação
+  const outro = state.targets[0];
+  if (outro) damageTarget(state, outro, outro.hp + 1, null);
+  assert.equal(state.sounds.filter(id => id === 'morteAlvo').length, outro ? 2 : 1);
+});
+
+test('novo jogo começa com a fila de sons vazia', () => {
+  const game = newGame();
+  run(game, 2);
+  game.state.sounds.push('morteAlvo');
+  game.reset();
+  assert.deepEqual(game.state.sounds, []);
+});
+
 test('a cada 15 abates começa outra onda mesmo com inimigos vivos', () => {
   const game = newGame();
   const { state } = game;

@@ -3,6 +3,7 @@ import { createGame } from './game.js';
 import { createGameUI } from './ui.js';
 import { createRenderer } from './renderer.js';
 import { isDevMode, setupDevTools } from './dev.js';
+import { createAudio } from './audio.js';
 
 const SIMULATION_STEP_SECONDS = 1 / 60;
 const SIMULATION_INTERVAL_MS = 1000 / 60;
@@ -14,6 +15,25 @@ const game = createGame({ width: canvas.width, height: canvas.height });
 const ui = createGameUI(game, { details: isDevMode() });
 const renderer = createRenderer(canvas);
 const devTools = setupDevTools(game);
+const audio = createAudio();
+
+// O navegador só libera som depois de um gesto do jogador.
+const unlockAudio = () => audio.unlock();
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+document.addEventListener('keydown', unlockAudio, { once: true });
+
+// Botão de som: lembra a escolha entre partidas.
+const soundToggle = document.getElementById('soundToggle');
+const soundLabel = document.getElementById('soundLabel');
+function refreshSoundButton() {
+  soundToggle.setAttribute('aria-pressed', String(!audio.muted));
+  soundLabel.textContent = audio.muted ? 'Som: desligado' : 'Som: ligado';
+}
+soundToggle.addEventListener('click', () => {
+  audio.toggle();
+  refreshSoundButton();
+});
+refreshSoundButton();
 
 document.getElementById('newGame').addEventListener('click', () => {
   if (!window.confirm('Começar um novo jogo? O progresso atual da partida será perdido.')) return;
@@ -40,6 +60,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function frame() {
+  audio.drain(game.state); // toca os sons que a simulação pediu (morte de alvo)
   if (game.state.dirty) { // só redesenha a interface quando algo importante mudou
     ui.refresh();
     if (devTools) devTools.refresh();

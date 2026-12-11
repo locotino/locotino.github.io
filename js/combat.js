@@ -36,6 +36,7 @@ function killTarget(state, enemy) {
 
   targets.splice(targets.indexOf(enemy), 1);
   stats.aliveTargets = liveSlotsUsed(targets);
+  state.sounds.push('morteAlvo'); // o laço principal toca (ver js/audio.js)
 
   // Armas que miravam este alvo precisam escolher outro.
   for (const weapon of state.weapons) {

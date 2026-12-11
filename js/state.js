@@ -41,6 +41,7 @@ export function createState({ width, height }) {
     enemySpawnQueue: [],
     shots: [],
     floats: [],        // textos flutuantes (dano, recompensas, avisos)
+    sounds: [],        // ids de som pedidos pela simulação; o áudio (audio.js) toca e limpa
     cannonMarks: [],
     gameTime: 0,
     gameOver: false,
