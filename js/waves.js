@@ -14,7 +14,10 @@ export function advanceWave(state, reason) {
   if (reason === WAVE_END.TIMEOUT) {
     floats.push({ x: tower.x, y: tower.y - 72, t: 2, txt: 'Tempo esgotado', gold: true });
   }
-  if (reason === WAVE_END.CLEARED) state.shots = [];
+  if (reason === WAVE_END.CLEARED) {
+    state.shots = state.shots.filter(shot =>
+      shot.type === 'bume' && shot.hitsRemaining > 0 && !shot.dead);
+  }
 
   spawnWave(state);
 }

@@ -8,22 +8,23 @@
 // rate: multiplicador sobre INITIAL_STATS.rate.
 // damagePerLevel / ratePerLevel: bônus (fração) por melhoria comprada na loja.
 // Dano final = dano da torre × damagePercent/100 × (1 + melhorias × damagePerLevel).
-// speed: velocidade do projétil (px/s) · r: raio · len e w: comprimento e largura do cano.
+// speed: velocidade do projétil/onda (px/s) · r: raio · len e w: comprimento e largura do cano.
 // lead: velocidade usada só para antecipar a mira (bumerangue).
 // A arma de fogo não ganha dano direto por nível; o bônus dela é por acertos seguidos.
 export const WEAPONS = [
-  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 300,  damagePerLevel: 0.1, rate: 1.0,  ratePerLevel: 0.1, speed: 520,  r: 5,  len: 42, w: 8 },
+  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 250,  damagePerLevel: 0.1, rate: 0.9,  ratePerLevel: 0.1, speed: 520,  r: 5,  len: 42, w: 8 },
   { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 100,  damagePerLevel: 0,   rate: 2.8,  ratePerLevel: 0.5, speed: 900,  r: 3,  len: 46, w: 6 },
-  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 1200, damagePerLevel: 0.2, rate: 0.25, ratePerLevel: 0.01, speed: 300,  r: 10, len: 36, w: 20 },
+  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 800, damagePerLevel: 0.4, rate: 0.25, ratePerLevel: 0.01, speed: 300,  r: 10, len: 36, w: 20 },
   { id: 'raio',   nome: 'Raio',         desc: 'Magia quase instantânea',          damagePercent: 800,  damagePerLevel: 0.1, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4,  len: 30, w: 10 },
   { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 400, damagePerLevel: 0.1, rate: 0.7, ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
-  { id: 'bume',   nome: 'Bumerangue',   desc: 'Acerta várias vezes até voltar',   damagePercent: 1000, damagePerLevel: 0.1, rate: 0.5,  ratePerLevel: 0.1, speed: 380,  lead: 233, r: 9, len: 26, w: 14 }
+  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 600, damagePerLevel: 0.1, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
+  { id: 'onda',   nome: 'Onda',         desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 250, damagePerLevel: 0.3, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 }
 ];
 WEAPONS.forEach(Object.freeze);
 Object.freeze(WEAPONS);
 
 // ---------- Espaços iniciais da loja ----------
-export const WEAPON_SLOT_COUNT = 3;
+export const WEAPON_SLOT_COUNT = 8;
 export const WEAPON_SLOT_PRICE = 1500;
 
 // ---------- Jogador ----------
@@ -77,18 +78,19 @@ export const FIRE_REPEAT_HIT_DAMAGE_BASE = 0.1;
 export const FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL = 0.01;
 // Flecha: % da vida máxima do alvo aplicado como veneno a cada acerto (acumula).
 export const ARROW_POISON_BASE_MAX_HP_PERCENT = 0.01;
-export const ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL = 0.01; // +1 ponto percentual por melhoria
+export const ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL = 0.007; // ponto percentual por melhoria
 export const ARROW_POISON_DURATION_SECONDS = 1;            // renova a cada acerto
 export const ARROW_POISON_TICK_INTERVAL_SECONDS = 1;       // intervalo entre pulsos de dano
 export const ARROW_HOMING_TURN_RATE = 4;                   // quão rápido a flecha corrige a rota
 
-// Tesla e bumerangue
+// Tesla, bumerangue e onda
 export const TESLA_FLASH_SECONDS = 0.16;
 export const BOOMERANG = Object.freeze({
-  pull: 520,           // aceleração rumo à torre (px/s²)
-  hitCooldown: 0.18,   // intervalo entre acertos no mesmo alvo
-  minFlightSeconds: 0.4,
-  catchDistance: 20    // distância da torre em que é "pego" de volta
+  hitCooldown: 0.18    // intervalo mínimo entre colisões
+});
+export const WAVE_ATTACK = Object.freeze({
+  baseArcDegrees: 40,
+  thickness: 7
 });
 
 // ---------- Mira ----------

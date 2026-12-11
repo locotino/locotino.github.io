@@ -6,6 +6,10 @@ import { growth, waveHpFor } from '../js/enemies.js';
 import { towerDamage, xpToNextLevel, gainXp } from '../js/progression.js';
 import { weaponDamage } from '../js/stats.js';
 import { assignWeaponToSlot, upgradeWeaponSlot, buyWeaponSlot } from '../js/shop.js';
+import { updateShots } from '../js/projectiles.js';
+import { updateWeapons } from '../js/weapons.js';
+import { aimAngle } from '../js/targeting.js';
+import { advanceWave, WAVE_END } from '../js/waves.js';
 import { addGold, addTargetHealth, equipFree, levelUpTower } from '../js/dev.js';
 import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
@@ -75,7 +79,7 @@ test('recompensa é paga uma vez por morte', () => {
   assert.equal(state.stats.gold, INITIAL_STATS.gold + state.stats.kills * MONEY_PER_KILL);
 });
 
-test('limpar a onda inicia outra e descarta projéteis', () => {
+test('limpar a onda inicia outra e descarta tiros de raio', () => {
   const game = newGame();
   const { state } = game;
   equipFree(state, 'raio');
@@ -83,6 +87,21 @@ test('limpar a onda inicia outra e descarta projéteis', () => {
   run(game, 20);
   assert.ok(state.stats.wave > 1);
   assertSane(state);
+});
+
+test('onda limpa preserva bumerangues carregados e descarta os demais projéteis', () => {
+  const { state } = newGame();
+  const charged = { type: 'bume', hitsRemaining: 2 };
+  state.shots = [
+    charged,
+    { type: 'bume', hitsRemaining: 0 },
+    { type: 'bume', hitsRemaining: 1, dead: true },
+    { type: 'flecha' }
+  ];
+
+  advanceWave(state, WAVE_END.CLEARED);
+
+  assert.deepEqual(state.shots, [charged]);
 });
 
 test('passar o tempo da onda cria mais inimigos; excesso encerra a partida', () => {
@@ -157,6 +176,106 @@ test('subir de nível aumenta o dano de todas as armas', () => {
   levelUpTower(state);
   assert.equal(state.stats.level, 2);
   state.weapons.forEach((w, i) => assert.ok(weaponDamage(state, w) > before[i], w.id));
+});
+
+test('bumerangue orbita a torre, atinge qualquer alvo e usa melhorias como colisões extras', () => {
+  const { state } = newGame();
+  equipFree(state, 'bume');
+  const weapon = state.weapons.find(item => item.id === 'bume');
+  state.stats.range = 1000;
+  state.targets = [state.targets[0]];
+  state.stats.aliveTargets = 1;
+  const target = state.targets[0];
+  weapon.angle = aimAngle(state, weapon, target);
+  updateWeapons(state, 1 / 60);
+  assert.equal(state.shots[0].hitsRemaining, 1);
+
+  state.shots = [];
+  weapon.slotLevel = 1;
+  weapon.cool = 0;
+  weapon.angle = aimAngle(state, weapon, target);
+  updateWeapons(state, 1 / 60);
+  const shot = state.shots[0];
+  assert.equal(shot.hitsRemaining, 2);
+  assert.ok(shot.orbitRadius > 0);
+
+  const radius = 100;
+  shot.x = state.tower.x + radius;
+  shot.y = state.tower.y;
+  shot.orbitRadius = radius;
+  shot.orbitAngle = 0;
+  shot.vx = 0;
+  shot.vy = 100;
+  target.x = state.tower.x + radius * Math.cos(0.1);
+  target.y = state.tower.y + radius * Math.sin(0.1);
+  target.hp = target.maxHp = 1000;
+
+  updateShots(state, 0.1);
+  assert.equal(target.hp, 890);
+  assert.equal(shot.hitsRemaining, 1);
+  assert.ok(state.shots.includes(shot));
+  assert.ok(Math.abs(Math.hypot(shot.x - state.tower.x, shot.y - state.tower.y) - radius) < 1e-9);
+
+  target.x = state.tower.x + radius * Math.cos(2);
+  target.y = state.tower.y + radius * Math.sin(2);
+  state.targets.push({ ...target, id: target.id + 100, hp: 1000, maxHp: 1000 });
+  const nextTarget = state.targets[1];
+  nextTarget.x = state.tower.x + radius * Math.cos(0.28);
+  nextTarget.y = state.tower.y + radius * Math.sin(0.28);
+  updateShots(state, 0.18);
+  assert.equal(nextTarget.hp, 890);
+  assert.equal(shot.hitsRemaining, 0);
+  assert.ok(!state.shots.includes(shot));
+});
+
+test('onda acerta alvos no arco e cobre o círculo no nível máximo', () => {
+  const { state } = newGame();
+  equipFree(state, 'onda');
+  const weapon = state.weapons.find(item => item.id === 'onda');
+  state.stats.range = 200;
+  const template = state.targets[0];
+  const setTargets = angles => {
+    state.targets = angles.map((theta, index) => ({
+      ...template,
+      id: index + 100,
+      theta,
+      omega: 0,
+      R: 100,
+      x: state.tower.x + Math.cos(theta) * 100,
+      y: state.tower.y + Math.sin(theta) * 100,
+      r: 10,
+      hp: 1000,
+      maxHp: 1000
+    }));
+    state.stats.aliveTargets = state.targets.length;
+  };
+  const aimAtFirstTarget = () => {
+    weapon.lockedTarget = state.targets[0];
+    weapon.angle = aimAngle(state, weapon, state.targets[0]);
+  };
+
+  setTargets([0, Math.PI]);
+  aimAtFirstTarget();
+  updateWeapons(state, 1 / 60);
+  const narrowWave = state.shots[0];
+  assert.ok(narrowWave.arcWidth < Math.PI);
+  updateShots(state, 0.5);
+  assert.ok(state.targets[0].hp < 1000);
+  assert.equal(state.targets[1].hp, 1000);
+
+  state.shots = [];
+  weapon.slotLevel = WEAPON_SLOT_UPGRADE_MAX_LEVEL;
+  weapon.cool = 0;
+  setTargets([0, Math.PI / 2, Math.PI, -Math.PI / 2]);
+  aimAtFirstTarget();
+  updateWeapons(state, 1 / 60);
+  const fullWave = state.shots[0];
+  assert.ok(Math.abs(fullWave.arcWidth - Math.PI * 2) < 1e-10);
+
+  updateShots(state, 0.5);
+  assert.ok(state.targets.every(enemy => enemy.hp < 1000));
+  updateShots(state, 0.1);
+  assert.equal(state.shots.length, 0);
 });
 
 test('gainXp sobe vários níveis de uma vez e guarda o excedente', () => {

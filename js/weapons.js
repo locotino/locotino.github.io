@@ -1,5 +1,5 @@
 // Torre: mira, disparo e recarga de cada arma equipada.
-import { AIM, TESLA_FLASH_SECONDS, WEAPON_SLOT_UPGRADE_MAX_LEVEL } from './config.js';
+import { AIM, TESLA_FLASH_SECONDS, WEAPON_SLOT_UPGRADE_MAX_LEVEL, WAVE_ATTACK } from './config.js';
 import { weaponDamage, weaponCooldown } from './stats.js';
 import { acquireTarget, aimAngle, distanceToTower } from './targeting.js';
 import { damageTarget } from './combat.js';
@@ -34,7 +34,28 @@ function fireTesla(state, weapon, primary) {
   hits.forEach(enemy => damageTarget(state, enemy, damage, weapon));
 }
 
+function fireWave(state, weapon) {
+  const progress = Math.max(0, Math.min(1, weapon.slotLevel / WEAPON_SLOT_UPGRADE_MAX_LEVEL));
+  const arcDegrees = WAVE_ATTACK.baseArcDegrees + (360 - WAVE_ATTACK.baseArcDegrees) * progress;
+  state.shots.push({
+    type: 'onda',
+    x: state.tower.x,
+    y: state.tower.y,
+    centerX: state.tower.x,
+    centerY: state.tower.y,
+    radius: 0,
+    maxRadius: state.stats.range,
+    angle: weapon.angle,
+    arcWidth: arcDegrees * Math.PI / 180,
+    speed: weapon.speed,
+    thickness: WAVE_ATTACK.thickness,
+    dmg: weaponDamage(state, weapon),
+    hitIds: []
+  });
+}
+
 function fireWeapon(state, weapon, enemy) {
+  if (weapon.id === 'onda') return fireWave(state, weapon);
   if (weapon.id === 'tesla') return fireTesla(state, weapon, enemy);
   const muzzle = weapon.len - 4;
   state.shots.push({
@@ -45,7 +66,12 @@ function fireWeapon(state, weapon, enemy) {
     type: weapon.id,
     r: weapon.r,
     dmg: weaponDamage(state, weapon),
-    targetId: enemy.id
+    targetId: enemy.id,
+    ...(weapon.id === 'bume' && {
+      orbitRadius: distanceToTower(state, enemy),
+      orbitAngle: weapon.angle,
+      hitsRemaining: 1 + weapon.slotLevel
+    })
   });
 }
 

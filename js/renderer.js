@@ -4,7 +4,7 @@ import { WEAPONS } from './config.js';
 // Cores vêm das variáveis CSS (style.css). São lidas uma vez e relidas se o tema do sistema mudar
 // (antes, getComputedStyle era chamado dezenas de vezes por quadro).
 const CSS_COLORS = ['--line', '--stone', '--stone2', '--ink', '--shot', '--magic', '--ok', '--panel', '--target'];
-const BARREL_COLORS = { flecha: '--stone', fogo: '--shot', canhao: '--ink', raio: '--magic', tesla: '--magic', bume: '--ok' };
+const BARREL_COLORS = { flecha: '--stone', fogo: '--shot', canhao: '--ink', raio: '--magic', tesla: '--magic', bume: '--ok', onda: '--magic' };
 const POISON_GREEN = '#35a853';
 const TARGET_CORE = '#1687ff';
 const TOWER_BASE_RADIUS = 34;
@@ -94,6 +94,20 @@ function drawTesla(ctx, p, shot) {
   ctx.restore();
 }
 
+function drawWave(ctx, p, shot) {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.25, 1 - shot.radius / shot.maxRadius * 0.6);
+  ctx.strokeStyle = p['--magic'];
+  ctx.lineWidth = shot.thickness;
+  ctx.beginPath();
+  ctx.arc(
+    shot.centerX, shot.centerY, shot.radius,
+    shot.angle - shot.arcWidth / 2, shot.angle + shot.arcWidth / 2
+  );
+  ctx.stroke();
+  ctx.restore();
+}
+
 // ---------- Cena ----------
 function drawTower(ctx, p, state) {
   const { tower, weapons, stats } = state;
@@ -153,6 +167,7 @@ function drawEnemies(ctx, p, targets) {
 function drawShots(ctx, p, shots) {
   shots.forEach(shot => {
     if (shot.type === 'tesla') return drawTesla(ctx, p, shot);
+    if (shot.type === 'onda') return drawWave(ctx, p, shot);
     ctx.save();
     ctx.translate(shot.x, shot.y);
     ctx.rotate(Math.atan2(shot.vy, shot.vx));

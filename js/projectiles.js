@@ -4,15 +4,36 @@ import { getWeapon } from './state.js';
 import { damageTarget } from './combat.js';
 import { leaveCannonMarks, applyArrowPoison, fireComboDamage } from './effects.js';
 
-// Bumerangue: é puxado de volta à torre, para perto do alvo e retorna.
+// Bumerangue: ganha raio até o alvo e depois orbita a torre.
 function moveBoomerang(state, shot, dt) {
   shot.age = (shot.age || 0) + dt;
   shot.hcool = Math.max(0, (shot.hcool || 0) - dt);
-  const dx = state.tower.x - shot.x, dy = state.tower.y - shot.y;
-  const distance = Math.hypot(dx, dy) || 1;
-  shot.vx += dx / distance * BOOMERANG.pull * dt;
-  shot.vy += dy / distance * BOOMERANG.pull * dt;
-  if (shot.age > BOOMERANG.minFlightSeconds && distance < BOOMERANG.catchDistance) shot.dead = true;
+  const { tower } = state;
+  const dx = shot.x - tower.x, dy = shot.y - tower.y;
+  const radius = Math.hypot(dx, dy) || 1;
+  const speed = Math.hypot(shot.vx, shot.vy);
+  let angle = shot.orbitAngle;
+  let remaining = dt;
+
+  if (radius < shot.orbitRadius) {
+    const radialTime = Math.min(remaining, (shot.orbitRadius - radius) / speed);
+    const nextRadius = radius + speed * radialTime;
+    remaining -= radialTime;
+    if (nextRadius < shot.orbitRadius) {
+      shot.x = tower.x + Math.cos(angle) * nextRadius;
+      shot.y = tower.y + Math.sin(angle) * nextRadius;
+      shot.vx = Math.cos(angle) * speed;
+      shot.vy = Math.sin(angle) * speed;
+      return;
+    }
+  }
+
+  angle += speed / shot.orbitRadius * remaining;
+  shot.orbitAngle = angle;
+  shot.x = tower.x + Math.cos(angle) * shot.orbitRadius;
+  shot.y = tower.y + Math.sin(angle) * shot.orbitRadius;
+  shot.vx = -Math.sin(angle) * speed;
+  shot.vy = Math.cos(angle) * speed;
 }
 
 // Flecha: corrige continuamente a trajetória enquanto o alvo orbita.
@@ -29,9 +50,45 @@ function steerArrow(state, shot, dt) {
   shot.vy = Math.sin(angle) * speed;
 }
 
+function moveWave(state, shot, dt, shots) {
+  const previousRadius = shot.radius;
+  shot.radius = Math.min(shot.maxRadius, previousRadius + shot.speed * dt);
+  const fullCircle = shot.arcWidth >= Math.PI * 2 - 1e-10;
+  const halfArc = shot.arcWidth / 2;
+  const weapon = getWeapon(state, shot.type);
+
+  for (const enemy of [...state.targets]) {
+    if (shot.hitIds.includes(enemy.id)) continue;
+    const dx = enemy.x - shot.centerX, dy = enemy.y - shot.centerY;
+    const distance = Math.hypot(dx, dy);
+    if (distance + enemy.r < previousRadius ||
+        distance - enemy.r > shot.radius) continue;
+
+    if (!fullCircle) {
+      const enemyAngle = Math.atan2(dy, dx);
+      const enemyAngularRadius = Math.asin(Math.min(1, enemy.r / Math.max(distance, enemy.r)));
+      const difference = Math.atan2(
+        Math.sin(enemyAngle - shot.angle),
+        Math.cos(enemyAngle - shot.angle)
+      );
+      if (Math.abs(difference) > halfArc + enemyAngularRadius) continue;
+    }
+
+    shot.hitIds.push(enemy.id);
+    damageTarget(state, enemy, shot.dmg, weapon);
+    if (state.shots !== shots) break;
+  }
+
+  if (shot.radius >= shot.maxRadius) shot.dead = true;
+}
+
 function onHit(state, shot, enemy) {
   const weapon = getWeapon(state, shot.type);
-  if (shot.type === 'bume') shot.hcool = BOOMERANG.hitCooldown; else shot.dead = true;
+  if (shot.type === 'bume') {
+    shot.hitsRemaining--;
+    shot.hcool = BOOMERANG.hitCooldown;
+    if (shot.hitsRemaining <= 0) shot.dead = true;
+  } else shot.dead = true;
   if (shot.type === 'canhao') leaveCannonMarks(state, enemy, shot.dmg, weapon);
 
   const damage = shot.type === 'fogo' ? fireComboDamage(weapon, enemy, shot.dmg) : shot.dmg;
@@ -47,14 +104,23 @@ export function updateShots(state, dt) {
       if (shot.age >= shot.duration) shot.dead = true;
       continue;
     }
+    if (shot.type === 'onda') {
+      moveWave(state, shot, dt, shots);
+      if (state.gameOver) return;
+      if (state.shots !== shots) break;
+      continue;
+    }
     if (shot.type === 'bume') moveBoomerang(state, shot, dt);
     else if (shot.type === 'flecha') steerArrow(state, shot, dt);
 
-    shot.x += shot.vx * dt;
-    shot.y += shot.vy * dt;
+    if (shot.type !== 'bume') {
+      shot.x += shot.vx * dt;
+      shot.y += shot.vy * dt;
+    }
 
     const enemy = state.targets.find(candidate =>
-      candidate.id === shot.targetId && Math.hypot(shot.x - candidate.x, shot.y - candidate.y) < candidate.r + shot.r);
+      (shot.type === 'bume' || candidate.id === shot.targetId) &&
+      Math.hypot(shot.x - candidate.x, shot.y - candidate.y) < candidate.r + shot.r);
     if (enemy && !(shot.hcool > 0)) {
       onHit(state, shot, enemy);
       if (state.gameOver) return;
