@@ -53,6 +53,15 @@ test('interface, desenho e painel dev funcionam em uma partida completa', () => 
   slotButtons.forEach(b => { for (let i = 0; i < 8; i++) b.click(); });
   assert.ok(game.state.weaponSlots.every(s => s.level === 8));
 
+  // as passivas também passam pela loja: equipar, melhorar e desenhar na tela
+  const passive = game.state.weapons.find(w => w.passive);
+  elements.get('devWeapon').value = passive.id;
+  elements.get('devEquipWeapon').click();
+  assert.ok(passive.on, 'passiva deveria ser equipada pelo painel dev');
+  const passiveSlot = game.state.weaponSlots.findIndex(s => s.weapon === passive);
+  assert.ok(passiveSlot >= 0);
+  assert.match(elements.get('weapons').children[passiveSlot].children[2].textContent, /Apoio: \+\d+%/);
+
   for (let t = 0; t < 40; t += 1 / 60) {
     game.update(1 / 60);
     if (game.state.dirty) { ui.refresh(); dev.refresh(); game.state.dirty = false; }

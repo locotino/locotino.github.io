@@ -37,11 +37,12 @@ js/
   shop.js         comprar e melhorar espaços de armas
   progression.js  nível e experiência da torre (dano base e curva de XP)
   stats.js        valores derivados (dano das armas, cadência, custos, DPS)
+  passives.js     bônus das armas passivas (ouro, dano e cadência)
   ui.js           HUD e loja (HTML)
   renderer.js     desenho no canvas
   dev.js          ferramentas de teste
 tests/            testes automáticos (rodam no Node, sem navegador)
-tools/            balance_sim.py: simulador de balanceamento (Python, lê o config.js)
+tools/            balance_sim.py e check_config.py (Python, leem o config.js)
 docs/             revisão do código e análise de balanceamento
 ```
 
@@ -53,7 +54,9 @@ Quando a aba fica oculta, a simulação continua em um temporizador independente
 
 ```
 dano base da torre  = TOWER.baseDamage + TOWER.damageIncrement × (nível - 1) × nível / 2
-dano da arma        = dano da torre × damagePercent/100 × (1 + melhorias × damagePerLevel)
+dano da arma        = dano da torre × (1 + bônus do Núcleo) × damagePercent/100 × (1 + melhorias × damagePerLevel)
+cadência da arma    = INITIAL_STATS.rate × rate × (1 + melhorias × ratePerLevel) × (1 + bônus do Ventilador)
+ouro por abate      = MONEY_PER_KILL × (1 + bônus da Mineração)
 XP para o próximo nível = round(TOWER_XP.firstLevel × TOWER_XP.growth ^ (nível - 1))
 vida do alvo        = ENEMY.baseHp × (1 + ENEMY.hpGrowthLinearPerWave × (onda - 1)) × (1 + ENEMY.hpGrowthPerWave) ^ (onda - 1)
 ```
@@ -75,9 +78,34 @@ python tools/balance_sim.py                        # DPS, tempo para matar e cus
 python tools/balance_sim.py --sim --segundos 1200  # partida simulada (torre automática)
 ```
 
+## Armas passivas
+
+Além das armas que atiram, existem três **passivas**: não têm cano, não miram e não causam dano.
+Elas ficam na mesma pool da loja e dão suporte à torre e às outras armas:
+
+| Passiva | Efeito | Nível 0 | Cada melhoria |
+|---|---|---|---|
+| Mineração | mais ouro por alvo destruído | +20% | +15% |
+| Núcleo | mais dano na torre (todas as armas herdam) | +15% | +12% |
+| Ventilador | mais cadência nas outras armas | +10% | +10% |
+
+```
+bônus de uma passiva = PASSIVE[efeito] + nível da melhoria × passivePerLevel
+```
+
+Os valores ficam em `PASSIVE` e em cada linha de `WEAPONS` com `passive: true`. O bônus é sempre
+calculado a partir do estado (`js/passives.js`), então comprar ou melhorar uma passiva já muda o
+jogo no quadro seguinte. Se a mesma passiva cair em dois espaços, os bônus se somam.
+
+Como são 10 armas e só 8 espaços (`WEAPON_SLOT_COUNT`), cada partida sorteia um subconjunto: não
+dá para ter tudo. Para criar uma passiva nova, acrescente `passive: true`, `effect` e
+`passivePerLevel` na arma em `WEAPONS`, some o valor base em `PASSIVE` e use o `effect` em
+`js/passives.js`.
+
 ## Como adicionar uma arma
 
 1. Em `js/config.js`, acrescente uma linha em `WEAPONS` (id, nome, `damagePercent`, cadência, velocidade...).
+   Para uma passiva, use `passive: true`, `effect` e `passivePerLevel` em vez dos campos de tiro.
 2. Cor do cano e do projétil: `BARREL_COLORS` e `SHOT_DRAWERS` em `js/renderer.js`.
 3. Se tiver comportamento próprio: um efeito em `effects.js` e/ou um caso em `weapons.js` / `projectiles.js`.
 4. Texto extra no cartão da arma: `SPECIAL_STATS` em `js/ui.js`.

@@ -5,6 +5,7 @@ import { WEAPONS } from './config.js';
 // (antes, getComputedStyle era chamado dezenas de vezes por quadro).
 const CSS_COLORS = ['--line', '--stone', '--stone2', '--ink', '--shot', '--magic', '--ok', '--panel', '--target'];
 const BARREL_COLORS = { flecha: '--stone', fogo: '--shot', canhao: '--ink', raio: '--magic', tesla: '--magic', bume: '--ok', onda: '--magic' };
+const SUPPORT_COLORS = { mineracao: '--shot', nucleo: '--magic', ventilador: '--ok' };
 const POISON_GREEN = '#35a853';
 const TARGET_CORE = '#1687ff';
 const TOWER_BASE_RADIUS = 34;
@@ -125,12 +126,28 @@ function drawTower(ctx, p, state) {
 
   ctx.fillStyle = p['--stone2'];
   circle(ctx, tower.x, tower.y, TOWER_BASE_RADIUS); ctx.fill();
-  [...weapons].filter(weapon => weapon.on).sort((a, b) => b.w - a.w).forEach(weapon => {
+  const equipped = [...weapons].filter(weapon => weapon.on);
+  equipped.filter(weapon => !weapon.passive).sort((a, b) => b.w - a.w).forEach(weapon => {
     ctx.save();
     ctx.translate(tower.x, tower.y);
     ctx.rotate(weapon.angle);
     ctx.fillStyle = p[BARREL_COLORS[weapon.id]];
     ctx.fillRect(0, -weapon.w / 2, weapon.len, weapon.w);
+    ctx.restore();
+  });
+  // Passivas não são cano: ficam como engrenagens girando ao redor da base, cada uma mais
+  // brilhante conforme o nível. Deixam claro na tela o que está apoiando a torre.
+  equipped.filter(weapon => weapon.passive).forEach((weapon, index) => {
+    const angle = (state.gameTime || 0) * 0.6 + index * (Math.PI * 2 / 3);
+    const x = tower.x + Math.cos(angle) * TOWER_BASE_RADIUS;
+    const y = tower.y + Math.sin(angle) * TOWER_BASE_RADIUS;
+    ctx.save();
+    ctx.globalAlpha = 0.55 + 0.45 * Math.min(1, weapon.slotLevel / 8);
+    ctx.strokeStyle = p[SUPPORT_COLORS[weapon.id]];
+    ctx.lineWidth = 3;
+    ctx.setLineDash([4, 4]);
+    circle(ctx, x, y, 7);
+    ctx.stroke();
     ctx.restore();
   });
   ctx.fillStyle = p['--stone'];

@@ -12,6 +12,11 @@
 // lead: velocidade usada só para antecipar a mira (bumerangue).
 // A arma de fogo não ganha dano direto por nível; o bônus dela é por acertos seguidos.
 //
+// passiva: true = a arma NÃO atira. Ela fica apoiada na base da torre e só dá suporte
+// (ouro, dano da torre ou cadência das outras). Para as passivas, o nível da melhoria é o
+// único número que importa: passiva por nível = base + passivaPerLevel × nível.
+// Os campos de tiro (rate, speed, r, len, w) ficam em 0/1 para não confundir.
+//
 // Rebalanceado (ver docs/BALANCEAMENTO.md): todas as armas ganham entre ~8× e ~29× de DPS
 // do nível 0 ao 8, e a GATLING deixa de ser a única sem dano por melhoria.
 export const WEAPONS = [
@@ -21,12 +26,25 @@ export const WEAPONS = [
   { id: 'raio',   nome: 'Raio',         desc: 'Magia quase instantânea',          damagePercent: 640, damagePerLevel: 0.1,  rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 4,  len: 30, w: 10 },
   { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 230, damagePerLevel: 0.1, rate: 0.7, ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
   { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 330, damagePerLevel: 0.08, rate: 0.5, ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
-  { id: 'onda',   nome: 'Onda',         desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 160, damagePerLevel: 0.2, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 }
+  { id: 'onda',   nome: 'Onda',         desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 160, damagePerLevel: 0.2, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
+
+  // ---------- Passivas (não atiram: apoiam a torre e as outras armas) ----------
+  { id: 'mineracao', nome: 'Mineração', desc: 'Cada alvo rende mais ouro', passive: true, passivePerLevel: 0.15, effect: 'ouro' },
+  { id: 'nucleo',    nome: 'Núcleo',    desc: 'Soma dano na torre (e em todas as armas)', passive: true, passivePerLevel: 0.12, effect: 'dano' },
+  { id: 'ventilador', nome: 'Ventilador', desc: 'Acelera a cadência das outras armas', passive: true, passivePerLevel: 0.10, effect: 'cadencia' }
 ];
 WEAPONS.forEach(Object.freeze);
 Object.freeze(WEAPONS);
 
+// Bônus das passivas, como fração. Começam valendo no nível 0 (sem nenhuma melhoria).
+export const PASSIVE = Object.freeze({
+  ouro: 0.2,      // Mineração: +20% de ouro por abate, +15% por melhoria
+  dano: 0.15,     // Núcleo: +15% de dano na torre, +12% por melhoria
+  cadencia: 0.1   // Ventilador: +10% de cadência nas outras armas, +10% por melhoria
+});
+
 // ---------- Espaços iniciais da loja ----------
+// São 11 armas no total, mas só 8 espaços: cada partida sorteia um subconjunto.
 export const WEAPON_SLOT_COUNT = 8;
 export const WEAPON_SLOT_PRICE = 1500;
 

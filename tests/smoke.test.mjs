@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { createGame } from '../js/game.js';
 import { growth, waveHpFor } from '../js/enemies.js';
 import { towerDamage, xpToNextLevel, gainXp } from '../js/progression.js';
-import { weaponDamage } from '../js/stats.js';
+import { moneyPerKill, weaponCooldown, weaponDamage } from '../js/stats.js';
+import { damageMultiplier, goldMultiplier, rateMultiplier } from '../js/passives.js';
 import { assignWeaponToSlot, upgradeWeaponSlot, buyWeaponSlot } from '../js/shop.js';
 import { updateShots } from '../js/projectiles.js';
 import { updateWeapons } from '../js/weapons.js';
@@ -15,8 +16,11 @@ import { addGold, addTargetHealth, equipFree, levelUpTower } from '../js/dev.js'
 import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
   MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
-  WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP
+  WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE
 } from '../js/config.js';
+
+// Bônus de uma melhoria nas passivas (todas usam o mesmo valor hoje; o teste confere o número real).
+const PASSIVE_PER_LEVEL = WEAPONS.find(weapon => weapon.passive).passivePerLevel;
 
 const SIZE = { width: 800, height: 450 };
 const newGame = () => createGame(SIZE);
@@ -80,7 +84,8 @@ test('a onda cria os 15 inimigos ao longo do tempo', () => {
   assert.equal(game.state.enemySpawnQueue.length, 0);
 });
 
-for (const base of WEAPONS) {
+// As passivas não atiram: o teste de tiro vale só para as armas de ataque.
+for (const base of WEAPONS.filter(weapon => !weapon.passive)) {
   test(`arma "${base.id}" dispara e causa dano (nível 0 e máximo)`, () => {
     for (const level of [0, WEAPON_SLOT_UPGRADE_MAX_LEVEL]) {
       const game = newGame();
@@ -103,7 +108,74 @@ test('recompensa é paga uma vez por morte', () => {
   state.stats.level = 300; // torre forte: mata rápido, inclusive vários alvos por choque
   run(game, 30);
   assert.ok(state.stats.kills > 0);
-  assert.equal(state.stats.gold, INITIAL_STATS.gold + state.stats.kills * MONEY_PER_KILL);
+  assert.equal(state.stats.gold, INITIAL_STATS.gold + state.stats.kills * moneyPerKill(state));
+  assert.equal(moneyPerKill(state), MONEY_PER_KILL, 'sem Mineração, o prêmio é o do config');
+});
+
+test('as três passivas existem na pool e não atiram', () => {
+  const passives = WEAPONS.filter(weapon => weapon.passive);
+  assert.deepEqual(passives.map(weapon => weapon.effect).sort(), ['cadencia', 'dano', 'ouro']);
+  const game = newGame();
+  const { state } = game;
+  state.stats.level = 100;
+  for (const passive of passives) equipFree(state, passive.id);
+  run(game, 30);
+  for (const passive of passives) {
+    const weapon = state.weapons.find(item => item.id === passive.id);
+    assert.ok(weapon.on, `${passive.id} deveria estar equipada`);
+    assert.equal(weapon.damageTotal, 0, `${passive.id} não deveria causar dano`);
+    assert.equal(state.shots.filter(shot => shot.type === passive.id).length, 0);
+  }
+  assert.ok(state.stats.kills > 0, 'sem passivas atirando, as armas de ataque ainda matam');
+});
+
+test('Mineração aumenta o ouro por abate', () => {
+  const { state } = newGame();
+  assert.equal(goldMultiplier(state), 1);
+  equipFree(state, 'mineracao');
+  const expected = Math.round(MONEY_PER_KILL * (1 + PASSIVE.ouro));
+  assert.equal(goldMultiplier(state), 1 + PASSIVE.ouro);
+  assert.equal(moneyPerKill(state), expected);
+  upgradeWeaponSlot(state, 0);
+  assert.equal(moneyPerKill(state), Math.round(MONEY_PER_KILL * (1 + PASSIVE.ouro + PASSIVE_PER_LEVEL)));
+  // uma morte paga exatamente o prêmio mostrado
+  const gold = state.stats.gold;
+  damageTarget(state, state.targets[0], 1e12, null);
+  assert.equal(state.stats.gold, gold + moneyPerKill(state));
+});
+
+test('Núcleo aumenta o dano da torre e o de todas as armas', () => {
+  const { state } = newGame();
+  const attacker = state.weapons.find(weapon => !weapon.passive);
+  const before = weaponDamage(state, attacker);
+  equipFree(state, 'nucleo');
+  assert.equal(damageMultiplier(state), 1 + PASSIVE.dano);
+  assert.equal(weaponDamage(state, attacker), Math.max(1, Math.round(before * (1 + PASSIVE.dano))));
+  upgradeWeaponSlot(state, 0);
+  assert.equal(damageMultiplier(state), 1 + PASSIVE.dano + PASSIVE_PER_LEVEL);
+  assert.equal(weaponDamage(state, { ...attacker, slotLevel: 0 }),
+    Math.max(1, Math.round(towerDamage(state.stats.level) * (1 + PASSIVE.dano + PASSIVE_PER_LEVEL)
+      * attacker.damagePercent / 100)));
+});
+
+test('Ventilador acelera a cadência das outras armas (e não a própria)', () => {
+  const { state } = newGame();
+  const attacker = state.weapons.find(weapon => !weapon.passive);
+  const before = weaponCooldown(state, attacker);
+  equipFree(state, 'ventilador');
+  assert.equal(rateMultiplier(state), 1 + PASSIVE.cadencia);
+  assert.ok(weaponCooldown(state, attacker) < before);
+  assert.equal(weaponCooldown(state, attacker), before / (1 + PASSIVE.cadencia));
+});
+
+test('duas cópias da mesma passiva somam o bônus', () => {
+  const { state } = newGame();
+  const passive = state.weapons.find(weapon => weapon.effect === 'dano');
+  equipFree(state, passive.id);
+  assert.equal(damageMultiplier(state), 1 + PASSIVE.dano);
+  // cópia extra no segundo espaço, como se tivesse caído de novo na loja
+  assignWeaponToSlot(state, state.weaponSlots[1], { ...passive, on: false, slotLevel: 0 });
+  assert.equal(damageMultiplier(state), 1 + 2 * PASSIVE.dano);
 });
 
 test('a cada 15 abates começa outra onda mesmo com inimigos vivos', () => {

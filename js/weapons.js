@@ -77,7 +77,7 @@ function fireWeapon(state, weapon, enemy) {
 
 export function updateWeapons(state, dt) {
   for (const weapon of state.weapons) {
-    if (!weapon.on) continue;
+    if (!weapon.on || weapon.passive) continue; // passivas não miram nem atiram
     const target = acquireTarget(state, weapon);
     if (!target || distanceToTower(state, target) > state.stats.range) continue;
 

@@ -31,7 +31,7 @@ def load_config(path=ROOT / "js" / "config.js"):
     values = {}
     for name in ("WEAPONS", "WEAPON_SLOT_COUNT", "WEAPON_SLOT_PRICE", "STARTING_MONEY",
                  "INITIAL_STATS", "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "ENEMY",
-                 "MONEY_PER_KILL", "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL"):
+                 "MONEY_PER_KILL", "PASSIVE", "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL"):
         m = re.search(rf"export\s+const\s+{name}\s*=\s*", clean)
         if not m:
             raise SystemExit(f"{name} não encontrado em {path}")
@@ -65,11 +65,17 @@ def main():
 
     ok = True
     for w in cfg["WEAPONS"]:
-        for field in ("id", "nome", "damagePercent", "damagePerLevel", "rate", "ratePerLevel", "speed"):
+        # Passivas não atiram: exigem só o bônus de apoio, não os campos de tiro.
+        required = (("passivePerLevel", "effect") if w.get("passive")
+                    else ("damagePercent", "damagePerLevel", "rate", "ratePerLevel", "speed"))
+        for field in ("id", "nome") + required:
             if field not in w:
                 ok = False
                 print(f"  FALTA o campo {field} em {w.get('nome', w.get('id'))}")
     assert ok, "arma sem campo obrigatório"
+
+    effects = [w["effect"] for w in cfg["WEAPONS"] if w.get("passive")]
+    print(f"Passivas: {', '.join(effects)} · bônus base {cfg['PASSIVE']}")
 
     def tower_damage(level):
         steps = max(0, level - 1)
@@ -87,6 +93,11 @@ def main():
     print("\nDano por tiro (torre nível 10):")
     top = cfg["WEAPON_SLOT_UPGRADE_MAX_LEVEL"]
     for w in cfg["WEAPONS"]:
+        if w.get("passive"):
+            print(f"  {w['nome']:<12} passiva ({w['effect']}): "
+                  f"+{cfg['PASSIVE'][w['effect']] * 100:.0f}% no nível 0, "
+                  f"+{(cfg['PASSIVE'][w['effect']] + top * w['passivePerLevel']) * 100:.0f}% no nível {top}")
+            continue
         d0 = max(1, round(tower_damage(10) * w["damagePercent"] / 100))
         d8 = max(1, round(tower_damage(10) * w["damagePercent"] * (1 + top * w["damagePerLevel"]) / 100))
         print(f"  {w['nome']:<12} melhoria 0: {d0:>5}   melhoria {top}: {d8:>6}")

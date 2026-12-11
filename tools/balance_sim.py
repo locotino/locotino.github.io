@@ -68,7 +68,7 @@ def load_config(path=CONFIG):
     cfg = {}
     for name in ["WEAPONS", "WEAPON_SLOT_COUNT", "WEAPON_SLOT_PRICE", "STARTING_MONEY", "INITIAL_STATS",
                  "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "ENEMY_SPAWN_INTERVAL_SECONDS",
-                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "ENEMY",
+                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY",
                  "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL",
                  "FIRE_REPEAT_HIT_DAMAGE_BASE", "FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL",
                  "ARROW_POISON_BASE_MAX_HP_PERCENT", "ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL",
@@ -99,13 +99,36 @@ def wave_hp(cfg, wave):
     return round(e["baseHp"] * (1 + lin * steps) * (1 + e["hpGrowthPerWave"]) ** steps)
 
 
-def weapon_damage(cfg, w, level, slot_level):
-    dmg = tower_damage(cfg, level) * w["damagePercent"] * (1 + slot_level * w["damagePerLevel"]) / 100
+def passive_bonus(cfg, weapons, effect):
+    """Soma dos bônus de uma passiva equipada (igual a js/passives.js)."""
+    total = 0.0
+    for w in weapons:
+        if w["on"] and w.get("passive") and w.get("effect") == effect:
+            total += cfg["PASSIVE"][effect] + w["slot_level"] * w["passivePerLevel"]
+    return total
+
+
+def gold_multiplier(cfg, weapons):
+    return 1 + passive_bonus(cfg, weapons, "ouro")
+
+
+def damage_multiplier(cfg, weapons):
+    return 1 + passive_bonus(cfg, weapons, "dano")
+
+
+def rate_multiplier(cfg, weapons):
+    return 1 + passive_bonus(cfg, weapons, "cadencia")
+
+
+def weapon_damage(cfg, w, level, slot_level, mult=1.0):
+    if w.get("passive"):
+        return 0  # passiva não causa dano
+    dmg = tower_damage(cfg, level) * mult * w["damagePercent"] * (1 + slot_level * w["damagePerLevel"]) / 100
     return max(1, round(dmg))
 
 
-def weapon_cooldown(cfg, w, slot_level):
-    return 1 / (cfg["INITIAL_STATS"]["rate"] * w["rate"] * (1 + slot_level * w["ratePerLevel"]))
+def weapon_cooldown(cfg, w, slot_level, mult=1.0):
+    return 1 / (cfg["INITIAL_STATS"]["rate"] * mult * w["rate"] * (1 + slot_level * w["ratePerLevel"]))
 
 
 def weapon_dps(cfg, w, level, slot_level, enemies=1):
@@ -239,15 +262,19 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
             if tg["poison"] > 0:
                 tg["hp"] -= tg["maxHp"] * tg["poison"] * dt
                 tg["poison"] = max(0.0, tg["poison"] - dt)
+        # bônus das passivas equipadas (muda assim que uma é comprada ou melhorada)
+        dmg_mult = damage_multiplier(cfg, weapons)
+        rate_mult = rate_multiplier(cfg, weapons)
+        kill_reward = round(cfg["MONEY_PER_KILL"] * gold_multiplier(cfg, weapons))
         # armas: cada arma atira no alvo mais próximo (uma por vez) e aplica dano
         for w in weapons:
-            if not w["on"]:
-                continue
+            if not w["on"] or w.get("passive"):
+                continue  # passivas não atiram
             w["cool"] -= dt
             if w["cool"] > 0 or not targets:
                 continue
-            w["cool"] = weapon_cooldown(cfg, w, w["slot_level"])
-            dmg = weapon_damage(cfg, w, level, w["slot_level"])
+            w["cool"] = weapon_cooldown(cfg, w, w["slot_level"], rate_mult)
+            dmg = weapon_damage(cfg, w, level, w["slot_level"], dmg_mult)
             wid = w["id"]
             if wid == "tesla":
                 n = len(targets) if w["slot_level"] >= cfg["WEAPON_SLOT_UPGRADE_MAX_LEVEL"] else min(len(targets), w["slot_level"] + 1)
@@ -284,7 +311,7 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
                 targets.remove(tg)
                 kills += 1
                 kills_toward += 1
-                gold += cfg["MONEY_PER_KILL"]
+                gold += kill_reward
                 xp += cfg["TOWER_XP"]["perKill"]
                 while xp >= xp_to_next(cfg, level):
                     xp -= xp_to_next(cfg, level)
@@ -313,6 +340,10 @@ def tabela_dps(cfg, level, enemies=6):
     print(f"{'arma':<12}{'dano 0':>9}{'dano 8':>9}{'tiros/s 0':>11}{'tiros/s 8':>11}{'DPS 0':>10}{'DPS 8':>10}{'DPS/nível':>11}")
     linhas = []
     for w in cfg["WEAPONS"]:
+        if w.get("passive"):
+            print(f"{w['nome']:<12}  passiva ({w.get('effect')}): não atira, +"
+                  f"{cfg['PASSIVE'][w.get('effect', 'dano')] * 100:.0f}% no nível 0")
+            continue
         d0 = weapon_damage(cfg, w, level, 0)
         d8 = weapon_damage(cfg, w, level, cfg["WEAPON_SLOT_UPGRADE_MAX_LEVEL"])
         r0 = 1 / weapon_cooldown(cfg, w, 0)

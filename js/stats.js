@@ -1,19 +1,23 @@
 // Valores derivados: dano, cadência, custos, DPS. Funções puras sobre o estado.
+// O dano e a cadência já incluem os bônus das armas passivas (Núcleo, Ventilador).
 import { MONEY_PER_KILL, WEAPON_SLOT_UPGRADE_COSTS } from './config.js';
 import { towerDamage } from './progression.js';
+import { damageMultiplier, goldMultiplier, rateMultiplier } from './passives.js';
 
-export const moneyPerKill = () => MONEY_PER_KILL;
+export const moneyPerKill = state => Math.round(MONEY_PER_KILL * goldMultiplier(state));
 export const slotUpgradeCost = level => WEAPON_SLOT_UPGRADE_COSTS[level];
 
-// Dano da arma = dano da torre × % da arma × bônus das melhorias.
+// Dano da arma = dano da torre (com o Núcleo) × % da arma × bônus das melhorias.
 export const weaponDamagePercent = weapon =>
   weapon.damagePercent * (1 + weapon.slotLevel * weapon.damagePerLevel);
 
 export const weaponDamage = (state, weapon) =>
-  Math.max(1, Math.round(towerDamage(state.stats.level) * weaponDamagePercent(weapon) / 100));
+  Math.max(1, Math.round(
+    towerDamage(state.stats.level) * damageMultiplier(state) * weaponDamagePercent(weapon) / 100));
 
+// Cadência: base × rate da arma × melhorias × bônus do Ventilador. Passivas não têm cadência.
 export const weaponCooldown = (state, weapon) =>
-  1 / (state.stats.rate * weapon.rate * (1 + weapon.slotLevel * weapon.ratePerLevel));
+  1 / (state.stats.rate * weapon.rate * (1 + weapon.slotLevel * weapon.ratePerLevel) * rateMultiplier(state));
 
 // DPS dos últimos 5 segundos (descarta registros antigos do log).
 export const DPS_WINDOW_SECONDS = 5;

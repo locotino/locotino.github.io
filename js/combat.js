@@ -22,7 +22,7 @@ export function damageTarget(state, enemy, rawDamage, sourceWeapon, isPoison = f
 
 function killTarget(state, enemy) {
   const { stats, targets, floats } = state;
-  const reward = moneyPerKill();
+  const reward = moneyPerKill(state);
   stats.kills++;
   stats.killsTowardNextWave++;
   stats.gold += reward;
