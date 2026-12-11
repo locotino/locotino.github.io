@@ -220,11 +220,48 @@ só fica mais difícil depois. Para o efeito completo é preciso também a mudan
 
 ---
 
+## 4b. Aplicado (commit `Balanceamento: vida dos alvos e dano das armas`)
+
+Já está no `js/config.js` e no `js/enemies.js`:
+
+- `baseHp: 150 → 400` e `ENEMY.hpGrowthLinearPerWave: 0.15` (novo), `hpGrowthPerWave: 0.06 → 0.02`.
+- `growth()` em `enemies.js` passou a somar a parte linear e a composta.
+- Os 6 conjuntos de números de arma da seção 4 (a GATLING continua sem `damagePerLevel`,
+  porque o combo dela é o bônus por nível — ver seção 3-D).
+- `ui.js` mostra `+15% e ×1,02 por onda`; README com a fórmula nova; teste de vida atualizado.
+
+Efeito medido com `tools/balance_sim.py` depois da mudança:
+
+| Onda | Vida do alvo | Tempo por onda (sem melhoria) | Com 3 melhorias |
+|---:|---:|---:|---:|
+| 1 | 400 | 4,4 s | 2,0 s |
+| 25 | 2.960 | 4,5 s | 2,1 s |
+| 50 | 8.814 | 3,9 s | 1,8 s |
+| 100 | 45.030 | 5,0 s | 2,3 s |
+| 150 | 178.555 | 8,9 s | 4,1 s |
+| 200 | 634.964 | 17,7 s | 8,1 s |
+| 250 | 2.124.556 | 38,0 s | 17,4 s |
+| 300 | 6.836.766 | 84,8 s | 39,0 s |
+
+Partida simulada (torre automática, comprando espaços e melhorias): **onda 381 em 1 hora**,
+nível 28 — antes travava na onda 216 com 40 melhorias.
+
+O que **não** foi feito (fica para uma próxima decisão):
+
+- seção 3-B: o número de alvos do bumerangue/tesla/onda continua crescendo 1 por nível;
+- seção 3-C: marcas do canhão ainda dão o dano cheio e nunca expiram;
+- seção 3-D: o combo da GATLING ainda zera ao trocar de alvo;
+- seção 3-E: o veneno da flecha ainda é % da vida máxima sem teto;
+- seção 3-G: o aviso de "muitos alvos" e o off-by-one do 40 na UI.
+
+---
+
 ## 5. Como conferir sozinho
 
 ```bash
 python tools/balance_sim.py                       # tabelas de DPS, TTK e custo-benefício
 python tools/balance_sim.py --sim --segundos 900  # partida simulada (torre automática)
+python tools/check_config.py                      # confere o config.js e a fórmula da vida
 ```
 
 O simulador lê `js/config.js` a cada execução: mude um número, rode de novo e veja o efeito na
