@@ -12,13 +12,13 @@
 // lead: velocidade usada só para antecipar a mira (bumerangue).
 // A arma de fogo não ganha dano direto por nível; o bônus dela é por acertos seguidos.
 export const WEAPONS = [
-  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 250,  damagePerLevel: 0.1, rate: 0.9,  ratePerLevel: 0.1, speed: 520,  r: 5,  len: 42, w: 8 },
-  { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 100,  damagePerLevel: 0,   rate: 2.8,  ratePerLevel: 0.5, speed: 900,  r: 3,  len: 46, w: 6 },
-  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 800, damagePerLevel: 0.4, rate: 0.25, ratePerLevel: 0.01, speed: 300,  r: 10, len: 36, w: 20 },
-  { id: 'raio',   nome: 'Raio',         desc: 'Magia quase instantânea',          damagePercent: 800,  damagePerLevel: 0.1, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4,  len: 30, w: 10 },
-  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 400, damagePerLevel: 0.1, rate: 0.7, ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
-  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 600, damagePerLevel: 0.1, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
-  { id: 'onda',   nome: 'Onda',         desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 250, damagePerLevel: 0.3, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 }
+  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 200,  damagePerLevel: 0.1, rate: 0.9,  ratePerLevel: 0.1, speed: 520,  r: 5,  len: 42, w: 8 },
+  { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 80,   damagePerLevel: 0,   rate: 2.8,  ratePerLevel: 0.5, speed: 900,  r: 3,  len: 46, w: 6 },
+  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 640, damagePerLevel: 0.4, rate: 0.25, ratePerLevel: 0.01, speed: 300,  r: 10, len: 36, w: 20 },
+  { id: 'raio',   nome: 'Raio',         desc: 'Magia quase instantânea',          damagePercent: 640,  damagePerLevel: 0.1, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4,  len: 30, w: 10 },
+  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 320, damagePerLevel: 0.1, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
+  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 480, damagePerLevel: 0.1, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
+  { id: 'onda',   nome: 'Onda',         desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 200, damagePerLevel: 0.3, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 }
 ];
 WEAPONS.forEach(Object.freeze);
 Object.freeze(WEAPONS);
@@ -36,11 +36,11 @@ export const INITIAL_STATS = Object.freeze({
 });
 
 // ---------- Torre: dano base, nível e experiência ----------
-// Dano base da torre no nível L = baseDamage + (L - 1) × damagePerLevel.
+// O incremento começa em damageIncrement e aumenta pelo mesmo valor a cada nível.
 // Todas as armas calculam o dano como uma % desse valor (ver damagePercent em WEAPONS).
 export const TOWER = Object.freeze({
-  baseDamage: 10,      // dano base no nível 1
-  damagePerLevel: 2    // dano base ganho a cada nível
+  baseDamage: 50,      // dano base no nível 1
+  damageIncrement: 2   // próximo bônus: +2, depois +4, +6...
 });
 // Experiência: cada alvo destruído dá XP. Para passar do nível L ao L+1 são necessários
 // round(firstLevel × growth^(L - 1)) pontos.

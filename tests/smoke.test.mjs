@@ -187,9 +187,14 @@ test('dev: vida extra nos alvos', () => {
 });
 
 // ---------- Torre: nível, experiência e dano em porcentagem ----------
-test('dano base da torre cresce linearmente com o nível', () => {
-  assert.equal(towerDamage(1), TOWER.baseDamage);
-  assert.equal(towerDamage(11), TOWER.baseDamage + 10 * TOWER.damagePerLevel);
+test('dano base da torre aumenta com incrementos crescentes de 2', () => {
+  assert.equal(towerDamage(1), 50);
+  assert.equal(towerDamage(2), 52);
+  assert.equal(towerDamage(3), 56);
+  assert.equal(towerDamage(4), 62);
+  assert.equal(towerDamage(6), 80);
+  assert.equal(towerDamage(11), 160);
+  assert.equal(TOWER.damageIncrement, 2);
 });
 
 test('XP necessário segue a curva do config', () => {

@@ -50,14 +50,15 @@ Quando a aba fica oculta, a simulação continua em um temporizador independente
 ## Fórmula de dano
 
 ```
-dano base da torre  = TOWER.baseDamage + (nível - 1) × TOWER.damagePerLevel
+dano base da torre  = TOWER.baseDamage + TOWER.damageIncrement × (nível - 1) × nível / 2
 dano da arma        = dano da torre × damagePercent/100 × (1 + melhorias × damagePerLevel)
 XP para o próximo nível = round(TOWER_XP.firstLevel × TOWER_XP.growth ^ (nível - 1))
 ```
 
+O incremento é acumulado: a torre começa com 50 de dano e recebe +2, +4, +6... por nível.
 Cada alvo destruído dá `TOWER_XP.perKill` de XP. Tudo fica em `js/config.js`:
 
-- Para deixar **todas** as armas mais fortes (ou mais fracas): mude `TOWER.baseDamage` / `TOWER.damagePerLevel`.
+- Para deixar **todas** as armas mais fortes (ou mais fracas): mude `TOWER.baseDamage` / `TOWER.damageIncrement`.
 - Para mexer em **uma** arma: mude só o `damagePercent` dela (300 = 3× o dano da torre).
 - Para subir de nível mais rápido ou mais devagar: `TOWER_XP`.
 
