@@ -306,3 +306,371 @@ estão incluídas, combo da GATLING, alvos do Tesla/bumerangue/onda, XP, economi
 
 Nenhuma dessas mudanças toca em `game.js`, na UI ou no renderer — todas ficam em `config.js`,
 `enemies.js`, `weapons.js` e `effects.js`, e os testes em `tests/` cobrem cada uma delas.
+
+---
+
+## 7. Como se balanceia um tower defense (e o que fazer neste jogo)
+
+### 7.1 Os cinco números que mandam
+
+Todo TD é uma corrida entre duas curvas. Balancear é decidir **quem ganha a corrida, quando**
+e **como o jogador percebe** isso.
+
+| Curva | Onde está aqui | O que ela faz |
+|---|---|---|
+| Vida do alvo | `ENEMY.baseHp`, `hpGrowthLinearPerWave`, `hpGrowthPerWave` | Dita a dificuldade por onda |
+| Dano da torre | `TOWER.baseDamage`, `damageIncrement`, `TOWER_XP` | Dita o poder passivo (sobe sozinho) |
+| Dano das armas | `damagePercent`, `damagePerLevel` | Dita o poder que o jogador compra |
+| Economia | `MONEY_PER_KILL`, `WAVE_CLEAR_REWARD`, `WEAPON_SLOT_PRICE`, `WEAPON_SLOT_UPGRADE_COSTS` | Dita o **ritmo** das decisões |
+| Limite de alvos | `MAX_LIVE_TARGETS`, `ENEMIES_PER_WAVE` | Dita o **game over** |
+
+O erro clássico (e o que este jogo comete hoje) é olhar cada um isolado. O que importa é a
+**razão entre vida e dano**, medida onda a onda:
+
+| Onda | Vida do alvo | Dano da torre (nível ≈ 0,7×onda) | Razão |
+|---:|---:|---:|---:|
+| 1 | 400 | 50 | 8,0 |
+| 25 | 2.960 | 356 | 8,3 |
+| 50 | 8.814 | 1.240 | 7,1 |
+| 100 | 45.030 | 4.880 | 9,2 |
+| 150 | 178.555 | 10.970 | **16,3** |
+| 200 | 634.964 | 19.510 | **32,5** |
+
+A razão fica estável (≈8) por 100 ondas e depois dispara. Traduzindo: o jogo é fácil por
+~2 horas e então vira parede. Não é "difícil", é **plano e depois injusto** — o pior dos dois.
+
+### 7.2 Os quatro princípios que valem a pena seguir
+
+1. **Uma decisão a cada 1–2 ondas.** (Sidorna, *Balance in td-games*, Game Developer, 2013: o
+   lucro de uma onda deve pagar uma torre nova ou uma melhoria, e o jogador deve querer
+   comprar algo a cada 1–2 ondas — se ele passa ondas sem comprar, o balanceamento está
+   solto.) Aqui: **R$ 425 por onda**, melhoria de nível 8 custa R$ 5.700 = **13 ondas**
+   sem comprar nada. Uma arma nova (R$ 1.500) = 3,5 ondas. O jogador decide uma vez e fica
+   olhando.
+2. **Custo por DPS crescente, mas sem paredão.** Cada melhoria deve dar menos DPS por real
+   que a anterior, senão a última é sempre a resposta. Aqui os custos sobem (100 → 8.500, 85×)
+   mas o dano por nível sobe menos que isso em todas as armas — o que é correto. O problema é
+   outro: o **salto de nível** de algumas armas (Bumerangue 35×, Sonic Wave 56×) faz a
+   melhoria valer muito mais que o custo, então a estratégia ótima é "empilhar uma arma só".
+3. **A dificuldade deve subir em degraus visíveis.** O jogador precisa sentir a onda 150
+   chegando. Chefe a cada 5 ondas já é um degrau bom; o que falta é um **segundo degrau**
+   (onda de "mini-chefe" ou onda com 2× de alvos) que avise antes da parede.
+4. **Cada arma precisa de um nicho, não de um número maior.** Se a única diferença é DPS, a
+   melhor arma vence sempre e as outras viram enfeite. Hoje Tesla (DPS por alvo) e Sonic Wave
+   (área) disputam o mesmo posto; Flecha e Canhão ficam atrás em tudo.
+
+### 7.3 Opções para este jogo
+
+Cada opção é independente e mexe em poucos números de `js/config.js`. O simulador
+(`tools/balance_sim.py`) já mede o resultado.
+
+**Opção A — Curva de dificuldade em S (recomendada para começar)**
+Trocar o crescimento da vida por algo que já suba mais rápido no meio da partida:
+`hpGrowthLinearPerWave` de 0,15 para 0,12 e `hpGrowthPerWave` de 0,02 para 0,035.
+Efeito: a razão vida/dano sai de ~8 e sobe devagar desde a onda 30, em vez de explodir na
+150. Poucas ondas de teste no simulador para acertar o ponto onde a razão dobra.
+
+**Opção B — Economia no ritmo de decisão**
+Baixar os custos de melhoria do meio da tabela e subir os do fim:
+`[100, 200, 400, 800, 1500, 2600, 4200, 6800]`. Efeito: a melhoria de nível 8 cai para ~10
+ondas, o jogador volta a decidir toda hora, e o fim continua caro para não virar passeio.
+
+**Opção C — Achatar os saltos de nível das armas**
+Nivelar o "DPS/nível" de todas as armas para uma faixa de 5× a 8× (hoje vai de 4,8× a 56×).
+É só mexer em `damagePerLevel` e `ratePerLevel` de Bumerangue e Sonic Wave. Efeito: nenhuma
+arma domina por si só; a escolha passa a ser de **nicho** (área × alvo único × controle).
+
+**Opção D — Segundo degrau de dificuldade**
+Uma "onda de cerco" a cada 10 ondas: 30 alvos em vez de 15 (ou vida ×1,8), com prêmio maior.
+Não muda a curva, muda a **leitura** — o jogador sente a dificuldade subindo sem precisar de
+número na tela.
+
+**Opção E — Escala de dano das armas acompanhando a vida**
+Fazer `damagePerLevel` crescer junto com a curva da vida (ex.: multiplicar o ganho por nível
+por 1,0 na arma 1, 1,15 na arma 2...). Resolve o fim da partida, mas é a opção mais arriscada:
+pode transformar o jogo num passeio no meio. Deixaria por último.
+
+### 7.4 Como testar sem chutar
+
+1. Rodar `python tools/balance_sim.py` e olhar a razão vida/dano por onda.
+2. Alvo: razão entre **5 e 10** nas ondas 1–100, chegando a **20** por volta da onda 150.
+3. Mudar **um** número por vez e rodar `python tools/check_config.py` antes de commitar.
+
+---
+
+## 8. Diagnóstico depois da opção A (linear 12% + composto 3,5%)
+
+Aplicado em `js/config.js`: `hpGrowthLinearPerWave` 0,15 → **0,12** e `hpGrowthPerWave`
+0,02 → **0,035**. A vida na onda 1 continua 400 e a da onda 10 é praticamente igual
+(1.134 contra 1.123).
+
+### 8.1 Primeiro: o diagnóstico da seção 7 estava errado
+
+A seção 7 supunha que a torre chegava à onda W no nível ≈ 0,7×W (é o que o
+`tools/balance_sim.py` assume em `nivel_torre_max`). Medindo a progressão **real**
+(`js/progression.js`: 15 XP por abate, nível L+1 custa `50 × 1,25^(L−1)`), a torre estagna:
+
+| Onda | Abates acumulados | Nível real da torre | Nível que a seção 7 supunha |
+|---:|---:|---:|---:|
+| 50 | 750 | 19 | 35 |
+| 100 | 1.500 | 22 | 70 |
+| 150 | 2.250 | 24 | 105 |
+| 200 | 3.000 | 25 | 140 |
+
+O dano da torre é **quadrático no nível** (`50 + 2·(n−1)n/2`), mas o nível é **logarítmico
+nos abates**, porque cada nível custa 25% mais XP. Resultado: de 750 a 3.000 abates (4×) a
+torre sai do nível 19 para o 25 e o dano base só sai de 392 para 650 (**1,66×**). O dano
+passivo da torre não escala com a partida — quem escala são as **armas**, que o jogador
+compra e melhora. Isso muda a leitura de tudo: a corrida não é "torre contra vida", é
+"armas contra vida".
+
+### 8.2 Razão vida / dano da torre, com a fórmula real
+
+| Onda | Nível | Vida do alvo | Dano da torre | Razão **antes** | Razão **depois (A)** |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4 | 400 | 62 | 6,5 | 6,5 |
+| 10 | 12 | 1.123 | 182 | 6,2 | 6,2 |
+| 25 | 16 | 2.960 | 290 | 10,2 | 12,2 |
+| 50 | 19 | 8.814 | 392 | 22,5 | 37,9 |
+| 75 | 20 | 20.954 | 430 | 48,7 | 117,2 |
+| 100 | 22 | 45.030 | 512 | 88,0 | 303,2 |
+| 150 | 24 | 178.555 | 602 | 296,6 | 2.111,4 |
+| 200 | 25 | 634.964 | 650 | 976,9 | 14.392,2 |
+
+### 8.3 Veredito sobre a opção A: ela piora o problema
+
+A opção A **antecipa** a parede em vez de suavizá-la. A razão já dobra por volta da onda
+**35** (antes era ~55) e na onda 100 está **3,4× pior** que antes. O composto de 3,5% dobra a
+vida a cada ~20 ondas; o dano da torre dobra a cada ~28 níveis, e o nível quase não anda.
+Trocar linear por composto era o raciocínio certo para um jogo em que o dano cresce rápido;
+aqui ele acelera justamente o lado que já estava ganhando.
+
+**Recomendação:** voltar para linear 15% + composto 2% e atacar o problema real, que é a
+**estagnação do nível da torre** (`TOWER_XP.growth` 1,25 e `TOWER_XP.firstLevel` 50). Duas
+saídas, ambas pequenas:
+
+- **Ajustar a XP:** `growth` de 1,25 para ~1,12, ou `perKill` de 15 para ~40. Com `growth`
+  1,12 a torre chega ao nível 40 por volta da onda 150 e o dano base passa de 602 para ~1.580.
+- **Ou aceitar que a torre é só a base:** o dano real vem das armas, e aí o balanceamento tem
+  de olhar o **DPS total** (torre + 8 armas + passivas), que é o que a seção 2 mede — e não a
+  razão vida/dano da torre sozinha. Nessa leitura, a curva de vida atual (15% + 2%) já está
+  perto do razoável e o alvo passa a ser a **economia** (opção B), para o jogador conseguir
+  comprar as melhorias que fazem o DPS acompanhar a vida.
+
+---
+
+## 9. Opção A revertida + ajuste de XP aplicado
+
+A opção A (vida 12% + 3,5%) foi **revertida**: a vida voltou a `hpGrowthLinearPerWave` 0,15 e
+`hpGrowthPerWave` 0,02. No lugar dela, entrou o ajuste que ataca a causa real — a estagnação
+do nível da torre:
+
+**`TOWER_XP.growth`: 1,25 → 1,12** (cada nível passa a custar 12% mais XP que o anterior, em
+vez de 25%). `perKill` (15) e `firstLevel` (50) ficaram como estavam.
+
+### 9.1 Nível da torre por onda
+
+| growth | onda 50 | onda 100 | onda 150 | onda 200 | dano base na 150 |
+|---:|---:|---:|---:|---:|---:|
+| 1,25 (antes) | 19 | 22 | 24 | 25 | 602 |
+| 1,15 | 26 | 31 | 34 | 36 | 1.172 |
+| **1,12 (aplicado)** | **30** | **36** | **39** | **42** | **1.532** |
+| 1,10 | 34 | 41 | 45 | 48 | 2.030 |
+| 1,08 | 39 | 47 | 53 | 56 | 2.806 |
+
+### 9.2 Razão vida / dano da torre (vida 15% + 2%, growth 1,12)
+
+| Onda | Nível | Vida do alvo | Dano da torre | Razão **antes** (1,25) | Razão **agora** (1,12) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 4 | 400 | 62 | 6,5 | 6,5 |
+| 10 | 17 | 1.123 | 322 | 6,2 | 3,5 |
+| 25 | 24 | 2.960 | 602 | 10,2 | 4,9 |
+| 50 | 30 | 8.814 | 920 | 22,5 | 9,6 |
+| 75 | 33 | 20.954 | 1.106 | 48,7 | 18,9 |
+| 100 | 36 | 45.030 | 1.310 | 88,0 | 34,4 |
+| 125 | 38 | 91.356 | 1.456 | 164,3 | 62,7 |
+| 150 | 39 | 178.555 | 1.532 | 296,6 | 116,6 |
+
+### 9.3 Leitura
+
+1. **Funciona, e na direção certa.** A razão na onda 100 caiu de 88 para 34 (2,6× melhor) e na
+   150 de 297 para 117. A torre deixou de ser uma âncora: o dano base passa de 602 para 1.532
+   na onda 150.
+2. **A janela boa ficou larga:** razão abaixo de 10 até a onda ~50, o que dá umas 3–4 vezes mais
+   tempo de jogo confortável que antes (com 1,25 a razão já passava de 10 na onda 25).
+3. **Ainda vira parede, só que mais tarde** (onda ~150 em vez de ~70). Isso é esperado: a vida é
+   composta (dobra a cada ~35 ondas) e o dano da torre é polinomial no nível. **Nenhum ajuste
+   só na XP conserta o fim da partida** — para isso é preciso a economia (opção B) ou a curva de
+   dano das armas (opção C).
+4. **Não mexi em `firstLevel`.** Testei baixar para 30 (torre começa no nível 6): o começo fica
+   *fácil demais* (razão 2,4 na onda 10) e a parede só muda de 150 para 100. Ficou de fora.
+5. **Efeito colateral a conferir no jogo:** com o nível subindo mais rápido, os avisos de "Torre
+   nível N!" aparecem com mais frequência no começo. Se incomodar, o caminho é agrupar avisos,
+   não voltar o growth.
+
+### 9.4 Próximo passo sugerido
+
+Com a XP resolvida, o gargalo passou a ser a **economia** (opção B): R$ 425 por onda contra
+R$ 5.700 da melhoria de nível 8 = 13 ondas sem comprar. Baixar a tabela para
+`[100, 200, 400, 800, 1500, 2600, 4200, 6800]` faz o jogador voltar a decidir a cada 1–2 ondas,
+que é o princípio da seção 7.2.
+
+### 9.5 Correção: a economia com o chefe e com a Mineração
+
+A conta de "R$ 425 por onda" da seção 7.3 estava **otimista e incompleta**. O correto:
+
+| Fonte | Valor |
+|---|---|
+| Abate comum (`MONEY_PER_KILL`) | R$ 15 |
+| Chefe (`BOSS.rewardScale` 8, a cada `everyWaves` 5) | R$ 120 |
+| Onda vencida no tempo (`WAVE_CLEAR_REWARD`) | R$ 200 |
+
+Com 15 alvos por onda e um chefe em cada 5 ondas (14 comuns + 1 chefe):
+**R$ 530 na onda com chefe, R$ 425 sem, média R$ 446 por onda** — 5% acima do que eu usei.
+Não muda a conclusão, mas muda o número: a melhoria de nível 8 é **12,8 ondas**, não 13,4.
+
+E a **Mineração** (`PASSIVE.ouro` 0,2 + 0,15 por melhoria) multiplica tudo isso, inclusive o
+chefe, porque `moneyPerKill` já aplica `goldMultiplier`:
+
+| Mineração | Ouro por onda (média) | Melhoria n8 | 8 armas até n8 |
+|---|---:|---:|---:|
+| sem | R$ 446 | 12,8 ondas | 391 ondas |
+| nível 0 (+20%) | R$ 535 | 10,7 ondas | 326 ondas |
+| nível 4 (+80%) | R$ 803 | 7,1 ondas | 217 ondas |
+| nível 8 (+140%) | R$ 1.070 | 5,3 ondas | 163 ondas |
+
+Duas leituras que só aparecem com esse número:
+
+1. **A economia não é frouxa, é desigual.** Sem Mineração o jogador decide a cada ~13 ondas
+   (lento demais); com Mineração no nível 8, a cada ~5 (bom). Ou seja, a Mineração não é "uma
+   passiva a mais": ela é **o que faz a economia funcionar**. Isso a torna obrigatória — e uma
+   escolha obrigatória não é escolha.
+2. **A opção B pode não ser a certa.** Se o problema é "sem Mineração o ritmo trava", a solução
+   pode ser baixar o custo da tabela *ou* baixar o bônus da Mineração para ela virar opcional em
+   vez de obrigatória. São remédios opostos; vale decidir qual jogo você quer antes de mexer.
+
+### 9.6 Auditoria do prêmio de R$ 200 (fim de onda)
+
+Fui conferir `js/waves.js` + `js/combat.js` + `js/game.js` ponto a ponto.
+
+**O que está correto:**
+
+- O prêmio só é pago em `WAVE_END.CLEARED` (`advanceWave`), nunca em `TIMEOUT` nem em
+  `KILL_LIMIT`. Os dois caminhos que chamam `CLEARED` são legítimos: `targets.length === 0`
+  **e** `enemySpawnQueue.length === 0` (onda realmente vazia) em `combat.js`, e a chamada
+  direta nos testes.
+- É pago **uma vez por onda** (`stats.gold += WAVE_CLEAR_REWARD` sem laço), e o
+  `wavesCleared` sobe junto, então dá para auditar depois.
+- **Não** é multiplicado pela Mineração: `moneyPerKill` aplica `goldMultiplier` só no ouro por
+  abate. O prêmio é fixo. (Confere com a intenção do comentário no `config.js`.)
+- O aviso na tela usa `stats.wave`, que ainda é a onda que terminou — a mensagem
+  "Onda N vencida! +R$ 200" está com o número certo, porque o `stats.wave++` vem depois.
+
+**Um caso de borda que existe, mas é inofensivo:**
+
+- `KILL_LIMIT` dispara com 15 abates mesmo com alvos vivos, e aí os vivos **não são limpos**:
+  eles continuam no mapa e o `enemySpawnQueue` da onda anterior continua na fila (o
+  `spawnWave` empilha um grupo novo). Então "onda N" pode ficar com ~30 alvos na tela. Isso é
+  coerente com a regra "limite de 40 alvos vivos = fim de jogo", e **não paga prêmio** — está
+  certo.
+- Mas cria um detalhe: a onda seguinte começa com o contador `killsTowardNextWave` em 0 e
+  precisa de 15 abates novos, enquanto ainda há alvos antigos para matar. Ou seja, a onda
+  seguinte pode ser vencida **matando alvos da onda anterior**. Não é bug de ouro (o prêmio
+  continua sendo um por onda), mas é uma inconsistência de leitura: o jogador vê "onda
+  vencida" sem ter limpado a onda. Vale decidir se é intencional.
+
+**Corrigido (a pedido):** o prêmio agora sai quando os 15 alvos da onda são **finalizados
+dentro do tempo** — tanto por `CLEARED` (limpou tudo) quanto por `KILL_LIMIT` (atingiu os 15
+abates antes do tempo acabar). Só `TIMEOUT` não paga. A mudança é uma linha em `advanceWave`
+(`js/waves.js`): `reason === WAVE_END.CLEARED || reason === WAVE_END.KILL_LIMIT`.
+
+**Conclusão original:** o bônus de R$ 200 **estava sendo aplicado corretamente**. Não achei vazamento
+(prêmio pago a mais) nem prêmio perdido por engano. Deixei testes cobrindo a regra: prêmio
+pago em `CLEARED` e em `KILL_LIMIT`, prêmio **não** pago em `TIMEOUT`, prêmio não multiplicado
+pela Mineração, e prêmio contado uma vez por onda.
+
+---
+
+## 10. Nerf de XP e de Mineração
+
+Aplicado em `js/config.js`:
+
+| Número | Antes | Agora | Efeito |
+|---|---:|---:|---|
+| `TOWER_XP.perKill` | 15 | **12** | −20% de XP por abate |
+| `PASSIVE.ouro` (Mineração, base) | 0,20 | **0,10** | +10% em vez de +20% |
+| `mineracao.passivePerLevel` | 0,15 | **0,10** | +10% por melhoria em vez de +15% |
+
+### 10.1 XP: o que o nerf faz de verdade
+
+| Onda | Nível antes (15) | Nível agora (12) | Razão antes | Razão agora |
+|---:|---:|---:|---:|---:|
+| 10 | 17 | 15 | 3,5 | 4,3 |
+| 25 | 24 | 22 | 4,9 | 5,8 |
+| 50 | 30 | 28 | 9,6 | 10,9 |
+| 100 | 36 | 34 | 34,4 | 38,4 |
+| 150 | 39 | 37 | 116,6 | 129,2 |
+| 200 | 42 | 40 | 358,3 | 394,4 |
+
+**É um nerf suave:** a torre perde ~2 níveis em toda a partida, o que **adia** a chegada de cada
+nível (antes nível 30 na onda 50, agora na 65) mas **não muda a forma da curva**. A razão
+vida/dano sobe ~10%. Bom como ajuste fino; não resolve o fim de partida.
+
+### 10.2 Mineração: o nerf é forte
+
+| Mineração | Ouro/onda | Melhoria n8 | 8 armas até n8 |
+|---|---:|---:|---:|
+| sem | R$ 446 | 12,8 ondas | 391 ondas |
+| nível 0, **antes** (+20%) | R$ 535 | 10,7 | 326 |
+| nível 0, **agora** (+10%) | R$ 491 | 11,6 | 355 |
+| nível 4, agora (+50%) | R$ 669 | 8,5 | 261 |
+| nível 8, **antes** (+140%) | R$ 1.070 | 5,3 | 163 |
+| nível 8, **agora** (+90%) | R$ 847 | 6,7 | 206 |
+
+A Mineração melhorada deixa de ser um atalho (de 163 para 206 ondas até equipar tudo no nível 8)
+e fica mais perto de "boa, mas não obrigatória". O nível 0 continua rendendo pouco (+10% ≈ R$ 45
+por onda), o que a torna **uma compra fraca no início e forte no fim** — o inverso do que se
+costuma querer de uma passiva de economia.
+
+### 10.3 O que ficou de fora
+
+A Mineração continua sem alternativa concorrente: **Núcleo** dá +15% de dano (multiplica todas
+as armas) e **Ventilador** +10% de cadência. Com o nerf, a Mineração deixou de ser
+automaticamente a melhor escolha — que era o objetivo.
+
+---
+
+## 11. Novo dano e dano por nível das armas (planilha do usuário)
+
+Aplicado em `js/config.js` a partir da tabela passada pelo usuário. Só mudou o que diferia:
+
+| Arma | Dano (%) antes → agora | Dano por nível antes → agora |
+|---|---|---|
+| Flecha | 180 (igual) | 0,245 (igual) |
+| GATLING GUN | 65 (igual) | 0,125 (igual) |
+| Canhão | 400 (igual) | 0,525 (igual) |
+| Fire Ball | 320 → **300** | 0,325 (igual) |
+| Tesla | 115 (igual) | 0,325 → **0,225** |
+| Bumerangue | 165 (igual) | 0,285 → **0,225** |
+| Sonic Wave | 80 (igual) | 0,525 → **0,325** |
+
+### 11.1 DPS com 15 alvos vivos (torre nível 10)
+
+| Arma | Nível 0 antes | Nível 0 agora | Nível 8 antes | Nível 8 agora |
+|---|---:|---:|---:|---:|
+| Flecha | 306 | 306 | 1.960 | 1.960 |
+| GATLING GUN | 306 | 306 | 2.689 | 2.689 |
+| Canhão | 336 | 336 | 2.167 | 2.167 |
+| Fire Ball | 1.490 | 1.396 | 10.629 | 9.964 |
+| Tesla | 113 | 113 | 10.962 | 8.524 |
+| Bumerangue | 116 | 116 | 682 | 582 |
+| Sonic Wave | 93 | 93 | 15.714 | 10.881 |
+
+### 11.2 Leitura
+
+O dano por nível menor reduz o **topo** de Tesla, Bumerangue e Sonic Wave (de −22% a −31% no
+nível 8), sem mexer no nível 0. É um nerf de **fim de partida**, exatamente onde a planilha
+anterior mostrava o desequilíbrio. Mas **não resolve o salto de nível 8**: Tesla e Sonic Wave
+continuam saindo de 113 e 93 para 8.524 e 10.881, porque o salto vem da **mecânica** (Tesla
+passa a acertar todos os alvos; a onda volta e bate duas vezes), não do número. Sonic Wave ainda
+é ~5,5× a Flecha no nível 8.

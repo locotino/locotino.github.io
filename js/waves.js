@@ -11,7 +11,9 @@ export const WAVE_END = Object.freeze({
 export function advanceWave(state, reason) {
   const { stats, tower, floats } = state;
   // Venceu a onda (limpou tudo antes do tempo): paga o prêmio da onda que está terminando.
-  const wonWave = reason === WAVE_END.CLEARED;
+  // Também paga quando o limite de abates é atingido dentro do tempo: os 15 alvos da onda
+  // foram finalizados, mesmo que sobre algum alvo antigo de uma onda anterior no mapa.
+  const wonWave = reason === WAVE_END.CLEARED || reason === WAVE_END.KILL_LIMIT;
   if (wonWave) {
     stats.gold += WAVE_CLEAR_REWARD;
     stats.wavesCleared = (stats.wavesCleared || 0) + 1;

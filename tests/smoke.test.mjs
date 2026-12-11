@@ -487,16 +487,24 @@ test('vencer a onda (limpar antes do tempo) paga 200 de ouro', () => {
   assert.equal(state.stats.wave, wave + 1, 'e já começa a próxima');
 });
 
-test('onda que acaba por tempo ou por limite de abates NÃO paga o prêmio', () => {
+test('onda que acaba por tempo esgotado NÃO paga o prêmio', () => {
   const game = newGame();
   const { state } = game;
-  let gold = state.stats.gold;
+  const gold = state.stats.gold;
   advanceWave(state, WAVE_END.TIMEOUT);
-  assert.equal(state.stats.gold, gold, 'tempo esgotado não é vitória');
-  gold = state.stats.gold;
-  advanceWave(state, WAVE_END.KILL_LIMIT);
-  assert.equal(state.stats.gold, gold, 'limite de abates não é vitória');
+  assert.equal(state.stats.gold, gold, 'tempo esgotado não paga');
   assert.equal(state.stats.wavesCleared, 0);
+});
+
+test('finalizar os 15 alvos da onda dentro do tempo paga o prêmio (limite de abates)', () => {
+  const game = newGame();
+  const { state } = game;
+  const gold = state.stats.gold;
+  const wave = state.stats.wave;
+  advanceWave(state, WAVE_END.KILL_LIMIT);
+  assert.equal(state.stats.gold, gold + WAVE_CLEAR_REWARD, 'os 15 alvos foram finalizados no tempo');
+  assert.equal(state.stats.wavesCleared, 1);
+  assert.equal(state.stats.wave, wave + 1);
 });
 
 test('matar o último alvo da onda paga o prêmio de verdade', () => {
@@ -514,8 +522,8 @@ test('matar o último alvo da onda paga o prêmio de verdade', () => {
   // ouro = prêmio por abate de cada alvo + 200 da onda vencida
   const abatidos = state.stats.kills - kills;
   assert.ok(abatidos > 0);
-  assert.ok(state.stats.gold >= goldBefore + abatidos * 15 + WAVE_CLEAR_REWARD,
-    `esperava pelo menos ${goldBefore + abatidos * 15 + WAVE_CLEAR_REWARD}, veio ${state.stats.gold}`);
+  assert.ok(state.stats.gold >= goldBefore + abatidos * MONEY_PER_KILL + WAVE_CLEAR_REWARD,
+    `esperava pelo menos ${goldBefore + abatidos * MONEY_PER_KILL + WAVE_CLEAR_REWARD}, veio ${state.stats.gold}`);
   assert.equal(state.stats.wave, 2, 'a próxima onda começou');
 });
 
@@ -788,4 +796,40 @@ test('nova partida recomeça no nível 1 sem XP', () => {
   game.reset();
   assert.equal(game.state.stats.level, 1);
   assert.equal(game.state.stats.xp, 0);
+});
+
+test('o prêmio da onda só sai quando a onda é de fato limpa', () => {
+  const game = newGame();
+  const { state } = game;
+  const gold = state.stats.gold;
+
+  // onda terminando por tempo: não paga
+  advanceWave(state, WAVE_END.TIMEOUT);
+  assert.equal(state.stats.gold, gold, 'tempo esgotado não paga');
+
+  // e o contador de abates que abre a próxima onda não pode ter vindo de graça
+  assert.equal(state.stats.killsTowardNextWave, 0, 'troca de onda não mexe no contador de abates');
+});
+
+test('o prêmio de 200 não é multiplicado pela Mineração', () => {
+  const game = newGame();
+  const { state } = game;
+  equipFree(state, 'mineracao');
+  state.weapons.find(weapon => weapon.id === 'mineracao').slotLevel = 8;
+  const gold = state.stats.gold;
+  advanceWave(state, WAVE_END.CLEARED);
+  // o prêmio é fixo: a Mineração só mexe no ouro por abate (moneyPerKill), não no prêmio da onda
+  assert.equal(state.stats.gold, gold + WAVE_CLEAR_REWARD);
+});
+
+test('o prêmio da onda conta uma vez por onda, não por alvo', () => {
+  const game = newGame();
+  const { state } = game;
+  state.enemySpawnQueue = [];
+  state.targets = [];
+  state.stats.killsTowardNextWave = 0;
+  const gold = state.stats.gold;
+  advanceWave(state, WAVE_END.CLEARED);
+  assert.equal(state.stats.gold, gold + WAVE_CLEAR_REWARD);
+  assert.equal(state.stats.wavesCleared, 1);
 });

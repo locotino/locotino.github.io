@@ -23,13 +23,13 @@ export const WEAPONS = [
   { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 180, damagePerLevel: 0.245, rate: 0.9,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
   { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 65, damagePerLevel: 0.125,    rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
   { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 400, damagePerLevel: 0.525,  rate: 0.3,  ratePerLevel: 0.03, speed: 600,  r: 10, len: 36, w: 20 },
-  { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 320, damagePerLevel: 0.325,  rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
-  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 115, damagePerLevel: 0.325, rate: 0.7, ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
-  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 165, damagePerLevel: 0.285, rate: 0.5, ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
-  { id: 'onda',   nome: 'Sonic Wave',   desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 80, damagePerLevel: 0.525, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
+  { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 300, damagePerLevel: 0.325,  rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
+  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 115, damagePerLevel: 0.225, rate: 0.7, ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
+  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 165, damagePerLevel: 0.225, rate: 0.5, ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
+  { id: 'onda',   nome: 'Sonic Wave',   desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 80, damagePerLevel: 0.325, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
 
   // ---------- Passivas (não atiram: apoiam a torre e as outras armas) ----------
-  { id: 'mineracao', nome: 'Mineração', desc: 'Cada alvo rende mais ouro', passive: true, passivePerLevel: 0.15, effect: 'ouro' },
+  { id: 'mineracao', nome: 'Mineração', desc: 'Cada alvo rende mais ouro', passive: true, passivePerLevel: 0.10, effect: 'ouro' },
   { id: 'nucleo',    nome: 'Núcleo',    desc: 'Soma dano na torre (e em todas as armas)', passive: true, passivePerLevel: 0.12, effect: 'dano' },
   { id: 'ventilador', nome: 'Ventilador', desc: 'Acelera a cadência das outras armas', passive: true, passivePerLevel: 0.10, effect: 'cadencia' }
 ];
@@ -58,7 +58,7 @@ export const PASSIVE_FX = Object.freeze({
 });
 
 export const PASSIVE = Object.freeze({
-  ouro: 0.2,      // Mineração: +20% de ouro por abate, +15% por melhoria
+  ouro: 0.1,      // Mineração: +10% de ouro por abate, +10% por melhoria (era +20% / +15%)
   dano: 0.15,     // Núcleo: +15% de dano na torre, +12% por melhoria
   cadencia: 0.1   // Ventilador: +10% de cadência nas outras armas, +10% por melhoria
 });
@@ -67,8 +67,9 @@ export const PASSIVE = Object.freeze({
 // São 11 armas no total, mas só 8 espaços: cada partida sorteia um subconjunto.
 export const WEAPON_SLOT_COUNT = 8;
 export const WEAPON_SLOT_PRICE = 1500;
-// Ouro pago ao VENCER a onda (limpar todos os alvos antes do tempo acabar). Onda que
-// termina por tempo esgotado ou por limite de abates não paga: só a vitória paga.
+// Ouro pago ao FINALIZAR os alvos da onda dentro do tempo: limpando tudo (CLEARED) ou
+// atingindo o limite de ENEMIES_PER_WAVE abates (KILL_LIMIT). Onda que termina por tempo
+// esgotado (TIMEOUT) não paga.
 export const WAVE_CLEAR_REWARD = 200;
 // O jogador tem WEAPON_REROLLS trocas grátis por partida: roda de novo uma arma que não gostou.
 // A nova pode ser a mesma (o sorteio é entre TODAS as armas, inclusive a que está saindo).
@@ -90,11 +91,12 @@ export const TOWER = Object.freeze({
   damageIncrement: 2   // próximo bônus: +2, depois +4, +6...
 });
 // Experiência: cada alvo destruído dá XP. Para passar do nível L ao L+1 são necessários
-// round(firstLevel × growth^(L - 1)) pontos.
+// round(firstLevel × growth^(L - 1)) pontos. Com growth 1,12 o nível acompanha as ondas (nível
+// ~39 na onda 150 em vez de 24) e o dano da torre para de estagnar. Ver BALANCEAMENTO.md, seção 9.
 export const TOWER_XP = Object.freeze({
-  perKill: 15,         // XP por alvo destruído
+  perKill: 12,         // XP por alvo destruído (era 15; nerf de 20%)
   firstLevel: 50,      // XP para ir do nível 1 ao 2
-  growth: 1.25         // cada nível exige 25% mais XP que o anterior
+  growth: 1.12         // cada nível exige 12% mais XP que o anterior (era 25%)
 });
 
 // ---------- Ondas e inimigos ----------
