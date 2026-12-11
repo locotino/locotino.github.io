@@ -37,6 +37,26 @@ WEAPONS.forEach(Object.freeze);
 Object.freeze(WEAPONS);
 
 // Bônus das passivas, como fração. Começam valendo no nível 0 (sem nenhuma melhoria).
+// Efeitos visuais das passivas. São SUTIS de propósito: só dão a sensação de que a passiva
+// está trabalhando, sem competir com os alvos e os tiros.
+export const PASSIVE_FX = Object.freeze({
+  // Ventilador: uma brisa atravessa a tela de tempos em tempos.
+  breezeIntervalSeconds: 4,   // tempo entre uma brisa e a próxima
+  breezeSeconds: 6,           // quanto tempo a brisa leva para cruzar a tela
+  breezeLines: 7,             // quantas linhas de vento por brisa
+  breezeOpacity: 0.22,        // bem fraca, só para sugerir movimento
+  // Núcleo: o chão em volta da torre brilha.
+  coreGlowRadius: 150,        // alcance do brilho (do centro da torre)
+  coreGlowOpacity: 0.26,      // brilho máximo
+  coreGlowPulseSeconds: 3.2,  // respiração do brilho
+  // Mineração: o topo da torre vira uma moeda de ouro que gira de leve.
+  coinRadius: 13,
+  coinSpinSeconds: 4.5,       // uma volta completa do brilho girando na moeda
+  // Bumerangue: a saída fixa ao sul da torre, por onde ele sai e volta.
+  bumeranguePortLength: 26,   // comprimento do cano/portal preto ao sul
+  bumeranguePortWidth: 14     // largura do portal
+});
+
 export const PASSIVE = Object.freeze({
   ouro: 0.2,      // Mineração: +20% de ouro por abate, +15% por melhoria
   dano: 0.15,     // Núcleo: +15% de dano na torre, +12% por melhoria

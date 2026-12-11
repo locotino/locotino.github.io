@@ -1,5 +1,5 @@
 // Movimento e colisão dos projéteis.
-import { BOOMERANG, ARROW_HOMING_TURN_RATE } from './config.js';
+import { BOOMERANG, ARROW_HOMING_TURN_RATE, PASSIVE_FX } from './config.js';
 import { getWeapon } from './state.js';
 import { damageTarget } from './combat.js';
 import { leaveCannonMarks, applyArrowPoison, applyFireBall, fireComboDamage } from './effects.js';
@@ -34,6 +34,19 @@ function moveBoomerang(state, shot, dt) {
   shot.y = tower.y + Math.sin(angle) * shot.orbitRadius;
   shot.vx = -Math.sin(angle) * speed;
   shot.vy = Math.cos(angle) * speed;
+}
+
+// O Bumerangue volta para a saída ao sul, não para o meio da torre: quando ele já usou todos
+// os acertos, é atraído para a boca da saída e some lá.
+function homeBoomerang(state, shot, dt) {
+  const portX = state.tower.x;
+  const portY = state.tower.y + PASSIVE_FX.bumeranguePortLength;
+  const dx = portX - shot.x, dy = portY - shot.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  const speed = Math.hypot(shot.vx, shot.vy) || 1;
+  shot.x += dx / distance * speed * dt;
+  shot.y += dy / distance * speed * dt;
+  if (distance < 14) shot.dead = true; // chegou na boca: some
 }
 
 // Flecha: corrige continuamente a trajetória enquanto o alvo orbita.
@@ -103,7 +116,7 @@ function onHit(state, shot, enemy) {
   if (shot.type === 'bume') {
     shot.hitsRemaining--;
     shot.hcool = BOOMERANG.hitCooldown;
-    if (shot.hitsRemaining <= 0) shot.dead = true;
+    // Usou todos os acertos: não some aqui, ele volta para a saída ao sul e some lá.
   } else shot.dead = true;
   if (shot.type === 'canhao') leaveCannonMarks(state, enemy, shot.dmg, weapon);
 
@@ -133,7 +146,10 @@ export function updateShots(state, dt) {
       if (state.shots !== shots) break;
       continue;
     }
-    if (shot.type === 'bume') moveBoomerang(state, shot, dt);
+    if (shot.type === 'bume') {
+      if (shot.hitsRemaining <= 0) homeBoomerang(state, shot, dt); // volta para a saída
+      else moveBoomerang(state, shot, dt);
+    }
     else if (shot.type === 'flecha') steerArrow(state, shot, dt);
 
     if (shot.type !== 'bume') {

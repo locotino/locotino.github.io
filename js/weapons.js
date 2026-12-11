@@ -1,8 +1,10 @@
 // Torre: mira, disparo e recarga de cada arma equipada.
-import { AIM, TESLA_FLASH_SECONDS, TESLA_ROD_HEIGHT, WEAPON_SLOT_UPGRADE_MAX_LEVEL, WAVE_ATTACK } from './config.js';
+import { AIM, TESLA_FLASH_SECONDS, TESLA_ROD_HEIGHT, WEAPON_SLOT_UPGRADE_MAX_LEVEL, WAVE_ATTACK, PASSIVE_FX } from './config.js';
 import { weaponDamage, weaponCooldown } from './stats.js';
 import { acquireTarget, aimAngle, distanceToTower } from './targeting.js';
 import { damageTarget } from './combat.js';
+
+const BUMERANGUE_PORT_LENGTH = PASSIVE_FX.bumeranguePortLength;
 
 const normalizeAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -65,9 +67,13 @@ export function fireWeapon(state, weapon, enemy) {
   if (weapon.id === 'onda') return fireWave(state, weapon);
   if (weapon.id === 'tesla') return fireTesla(state, weapon, enemy);
   const muzzle = weapon.len - 4;
+  // O Bumerangue não sai do meio da torre: ele sai pela saída fixa ao sul.
+  const origin = weapon.id === 'bume'
+    ? { x: state.tower.x, y: state.tower.y + BUMERANGUE_PORT_LENGTH }
+    : { x: state.tower.x + Math.cos(weapon.angle) * muzzle, y: state.tower.y + Math.sin(weapon.angle) * muzzle };
   state.shots.push({
-    x: state.tower.x + Math.cos(weapon.angle) * muzzle,
-    y: state.tower.y + Math.sin(weapon.angle) * muzzle,
+    x: origin.x,
+    y: origin.y,
     vx: Math.cos(weapon.angle) * weapon.speed,
     vy: Math.sin(weapon.angle) * weapon.speed,
     type: weapon.id,

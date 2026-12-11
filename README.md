@@ -78,6 +78,30 @@ python tools/balance_sim.py                        # DPS, tempo para matar e cus
 python tools/balance_sim.py --sim --segundos 1200  # partida simulada (torre automática)
 ```
 
+## Bumerangue: saída fixa ao sul
+
+O Bumerangue não sai mais do meio da torre: ele tem uma **saída fixa ao sul**, um cano preto
+ligado ao núcleo, com uma boca oval escura no fim e um anel de energia que pulsa de leve.
+O bumerangue nasce nessa boca, e quando ele já usou todos os acertos **volta para ela** e
+some ali (antes ele simplesmente desaparecia no meio do voo). Medidas em `PASSIVE_FX`
+(`bumeranguePortLength`, `bumeranguePortWidth`), usadas pelo desenho e pela lógica.
+
+## Efeitos visuais das passivas
+
+As passivas não atiram, então ganharam efeitos **bem sutis** no cenário (nada que dispute
+atenção com alvos e tiros). Números em `PASSIVE_FX` (`js/config.js`):
+
+- **Ventilador — brisa:** a cada 4 s uma brisa atravessa a tela em 6 s, com 7 linhas curvas
+  em alturas e velocidades diferentes, aparecendo e sumindo nas pontas (opacidade 0.22).
+  As posições saem do `gameTime`, sem estado guardado: nada para sincronizar.
+- **Mineração — moeda no topo:** o topo da torre ganha uma moeda de ouro (`--gold`), com
+  aro interno, cifrão e um brilho que gira dentro dela a cada 4,5 s. Cresce um pouco com o
+  nível da passiva e fica acima do núcleo (abaixo do mastro da Tesla, se os dois estiverem
+  equipados).
+- **Núcleo — chão brilhando:** um brilho radial na cor do tema (`--magic`) em volta da torre,
+  respirando a cada 3,2 s, com uma linha fina marcando o alcance. Fica desenhado embaixo de
+  tudo, então não atrapalha a leitura dos alvos. Cresce um pouco com o nível da passiva.
+
 ## Flecha: balestra no meio da torre
 
 A Flecha não usa mais um cano liso: ela é uma **pequena balestra** no **meio** da torre, que
