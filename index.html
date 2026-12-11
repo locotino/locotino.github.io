@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>STACK TOWER</title>
+
+    <!-- Arquivo de aparência -->
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<aside class="sidebar">
+  <h2>STACK TOWER</h2>
+
+  <button id="openTalents">
+    <b>Árvore de Talentos</b>
+    <span>Ver melhorias</span>
+  </button>
+  <button id="newGame" type="button">
+    <b>Novo jogo</b>
+    <span>Apagar todo o progresso</span>
+  </button>
+</aside>
+
+<div class="talent-overlay" id="talentOverlay">
+  <div class="talent-window">
+
+    <div class="talent-header">
+      <h2>Árvore de Talentos</h2>
+      <button id="closeTalents">Fechar ✕</button>
+    </div>
+
+    <p id="tpts"></p>
+    <div class="tree-tabs" role="tablist" aria-label="Tipo de árvore">
+      <button id="towerTreeTab" class="active" type="button" role="tab" aria-selected="true">Torre</button>
+      <button id="weaponTreeTab" type="button" role="tab" aria-selected="false">Armas</button>
+    </div>
+    <svg id="tree" viewBox="150 60 500 480" role="group" aria-label="Árvore de talentos"></svg>
+    <div class="trow"><div class="tinfo" id="tinfo"></div><button id="tbuy" hidden></button></div>
+    <button id="rdo"></button>
+    <p class="hint">Escolha entre melhorias da torre ou das armas. Dê dois cliques em um talento disponível para comprá-lo diretamente. Os pontos são compartilhados e os talentos comprados são permanentes. O Remake reinicia a partida e dá 1 ponto a cada 10 alvos destruídos.</p>
+  </div>
+</div>
+
+<main>
+  <header>
+    <h1>STACK TOWER</h1>
+    <div class="gold">Essência: <span id="gold">0</span></div>
+    <div class="stat" id="income"></div>
+    <div class="stat" id="stat"></div>
+  </header>
+  <canvas id="c" width="800" height="450" aria-label="Torre atirando em um alvo móvel"></canvas>
+  <div class="weapons" id="weapons"></div>
+  <div class="shop" id="shop"></div>
+  <p class="hint">A torre atira sozinha e antecipa o movimento do alvo até destruí-lo.</p>
+</main>
+
+<script type="module" src="js/game.js"></script>
+
+</body>
+</html>
