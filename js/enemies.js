@@ -39,7 +39,10 @@ function spawnEnemy(state, hp, boss = false) {
     flash: 0,
     poisonPercent: 0,
     poisonTimeRemaining: 0,
-    poisonTickRemaining: ARROW_POISON_TICK_INTERVAL_SECONDS
+    poisonTickRemaining: ARROW_POISON_TICK_INTERVAL_SECONDS,
+    burnTimeRemaining: 0,   // Fire Ball: tempo que ainda queima (renova a cada acerto)
+    burnPerSecond: 0,       // dano de fogo por segundo da marca atual
+    burnTickRemaining: 0    // tempo até o próximo pulso de fogo
   });
   state.stats.aliveTargets = liveSlotsUsed(targets);
   if (state.stats.aliveTargets > MAX_LIVE_TARGETS) state.gameOver = true;

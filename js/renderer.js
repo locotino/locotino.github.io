@@ -3,10 +3,13 @@ import { WEAPONS } from './config.js';
 
 // Cores vêm das variáveis CSS (style.css). São lidas uma vez e relidas se o tema do sistema mudar
 // (antes, getComputedStyle era chamado dezenas de vezes por quadro).
-const CSS_COLORS = ['--line', '--stone', '--stone2', '--ink', '--shot', '--magic', '--ok', '--panel', '--target'];
-const BARREL_COLORS = { flecha: '--stone', fogo: '--shot', canhao: '--ink', raio: '--magic', tesla: '--magic', bume: '--ok', onda: '--magic' };
+const CSS_COLORS = ['--line', '--stone', '--stone2', '--ink', '--shot', '--magic', '--ok', '--panel', '--target', '--fire'];
+const BARREL_COLORS = { flecha: '--stone', fogo: '--shot', canhao: '--ink', raio: '--fire', tesla: '--magic', bume: '--ok', onda: '--magic' };
 const SUPPORT_COLORS = { mineracao: '--shot', nucleo: '--magic', ventilador: '--ok' };
 const POISON_GREEN = '#35a853';
+const BURN_RED = '#ff3b1f';
+// Fogo do Fire Ball: vermelho -> laranja -> amarelo, do núcleo para fora.
+const FIRE_COLORS = ['#fff6b0', '#ffd23f', '#ff9a1f', '#ff5a12', '#c81d10'];
 const TARGET_CORE = '#1687ff';
 const TOWER_BASE_RADIUS = 34;
 const TOWER_CORE_RADIUS = 22;
@@ -41,11 +44,48 @@ const SHOT_DRAWERS = {
     ctx.fillStyle = p['--stone2'];
     ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(4, -4); ctx.lineTo(4, 4); ctx.fill();
   },
-  // Contorno roxo e núcleo branco; os pontos variam a cada quadro para parecer eletricidade.
-  raio(ctx, p) {
-    const points = [[-38, 0]];
-    for (let x = -32; x <= 0; x += 6) points.push([x, x < 0 ? (Math.random() - 0.5) * 10 : 0]);
-    strokePath(ctx, points, [[p['--magic'], 4], ['#fff', 1.5]]);
+  // Fire Ball: bola de fogo vermelha com núcleo quente, chama ondulando atrás e faíscas.
+  raio(ctx, p, shot) {
+    const r = shot.r * 1.6;
+    const t = shot.age || 0;
+    const flick = 1 + 0.12 * Math.sin(t * 40) + 0.06 * Math.sin(t * 71); // tremor da chama
+    const tail = 26 * flick;
+
+    // rastro quente: a chama que fica para trás
+    const tailGradient = ctx.createLinearGradient(-tail, 0, 0, 0);
+    tailGradient.addColorStop(0, 'rgba(200,29,16,0)');
+    tailGradient.addColorStop(1, 'rgba(255,90,18,0.85)');
+    ctx.fillStyle = tailGradient;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.7);
+    ctx.quadraticCurveTo(-tail * 0.6, -r * 0.9, -tail, 0);
+    ctx.quadraticCurveTo(-tail * 0.6, r * 0.9, 0, r * 0.7);
+    ctx.closePath();
+    ctx.fill();
+
+    // corpo da bola: laranja por fora, amarelo perto do centro, branco no núcleo
+    const body = ctx.createRadialGradient(r * 0.15, -r * 0.15, r * 0.1, 0, 0, r);
+    body.addColorStop(0, FIRE_COLORS[0]);
+    body.addColorStop(0.35, FIRE_COLORS[1]);
+    body.addColorStop(0.7, FIRE_COLORS[2]);
+    body.addColorStop(1, FIRE_COLORS[4]);
+    ctx.fillStyle = body;
+    circle(ctx, 0, 0, r); ctx.fill();
+
+    // borda de brasa
+    ctx.strokeStyle = FIRE_COLORS[3];
+    ctx.lineWidth = 1.5;
+    circle(ctx, 0, 0, r); ctx.stroke();
+
+    // faíscas: 3 pontos que mudam de lugar a cada quadro (barato, sem estado)
+    for (let i = 0; i < 3; i++) {
+      const angle = t * 30 + i * 2.1;
+      const distance = r * (0.6 + 0.5 * Math.sin(t * 25 + i * 1.7));
+      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 20 + i);
+      ctx.fillStyle = FIRE_COLORS[1];
+      circle(ctx, Math.cos(angle) * distance, Math.sin(angle) * distance, 1.6); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   },
   // V girando durante o voo.
   bume(ctx, p, shot) {
@@ -186,6 +226,9 @@ function drawEnemies(ctx, p, targets) {
     ctx.lineWidth = 3;
     circle(ctx, enemy.x, enemy.y, enemy.r * 0.55); ctx.stroke();
 
+    // Fire Ball: o alvo queimando fica com chamas em volta do corpo.
+    if (enemy.burnTimeRemaining > 0) drawBurnFlames(ctx, enemy);
+
     // A barra do chefe é mais larga, para a vida enorme dele caber na leitura.
     const barWidth = enemy.boss ? HEALTH_BAR_WIDTH * 2 : HEALTH_BAR_WIDTH;
     const barY = enemy.y - enemy.r - 12;
@@ -197,10 +240,86 @@ function drawEnemies(ctx, p, targets) {
   });
 }
 
+// Chamas de quem está queimando: 5 línguas de fogo girando em volta do corpo, mais altas
+// no começo do fogo. Substituem o triângulo de marcação — o alvo agora parece pegar fogo.
+function drawBurnFlames(ctx, enemy) {
+  const t = enemy.burnTimeRemaining;
+  const tongues = 5;
+  ctx.save();
+  for (let i = 0; i < tongues; i++) {
+    const angle = -Math.PI / 2 + (i / tongues) * Math.PI * 2 + Math.sin(t * 3 + i) * 0.15;
+    const height = enemy.r * (1.1 + 0.45 * Math.sin(t * 14 + i * 1.9));
+    const baseX = enemy.x + Math.cos(angle) * enemy.r * 0.9;
+    const baseY = enemy.y + Math.sin(angle) * enemy.r * 0.9;
+    const tipX = enemy.x + Math.cos(angle) * (enemy.r * 0.9 + height);
+    const tipY = enemy.y + Math.sin(angle) * (enemy.r * 0.9 + height);
+    const side = enemy.r * 0.45;
+
+    const flame = ctx.createLinearGradient(baseX, baseY, tipX, tipY);
+    flame.addColorStop(0, 'rgba(255,210,63,0.85)');
+    flame.addColorStop(0.6, 'rgba(255,90,18,0.7)');
+    flame.addColorStop(1, 'rgba(200,29,16,0)');
+    ctx.fillStyle = flame;
+    ctx.beginPath();
+    ctx.moveTo(baseX + Math.cos(angle + Math.PI / 2) * side, baseY + Math.sin(angle + Math.PI / 2) * side);
+    ctx.quadraticCurveTo(
+      (baseX + tipX) / 2 + Math.cos(angle + Math.PI / 2) * side * 0.5,
+      (baseY + tipY) / 2 + Math.sin(angle + Math.PI / 2) * side * 0.5,
+      tipX, tipY
+    );
+    ctx.quadraticCurveTo(
+      (baseX + tipX) / 2 - Math.cos(angle + Math.PI / 2) * side * 0.5,
+      (baseY + tipY) / 2 - Math.sin(angle + Math.PI / 2) * side * 0.5,
+      baseX - Math.cos(angle + Math.PI / 2) * side, baseY - Math.sin(angle + Math.PI / 2) * side
+    );
+    ctx.closePath();
+    ctx.fill();
+  }
+  // brilho quente no corpo
+  ctx.globalAlpha = 0.25 + 0.15 * Math.abs(Math.sin(t * 10));
+  ctx.fillStyle = BURN_RED;
+  circle(ctx, enemy.x, enemy.y, enemy.r * 0.75); ctx.fill();
+  ctx.restore();
+}
+
+// Fire Ball: bola de fogo que abre e esfria no ponto do impacto (só visual; o dano já foi aplicado).
+// Três camadas: clarão amarelo, corpo laranja e uma borda vermelha que se apaga.
+function drawExplosion(ctx, shot) {
+  const t = Math.min(1, shot.age / shot.duration);
+  const radius = 10 + 58 * t;
+  const fade = 1 - t;
+  ctx.save();
+  ctx.globalAlpha = fade;
+
+  // clarão que aparece nos primeiros quadros
+  if (t < 0.35) {
+    ctx.globalAlpha = fade * (1 - t / 0.35) * 0.9;
+    ctx.fillStyle = '#fff8d0';
+    circle(ctx, shot.x, shot.y, radius * 0.55); ctx.fill();
+    ctx.globalAlpha = fade;
+  }
+
+  // corpo da bola: quente no centro, escurecendo para a borda
+  const body = ctx.createRadialGradient(shot.x, shot.y, radius * 0.1, shot.x, shot.y, radius);
+  body.addColorStop(0, 'rgba(255,242,160,0.95)');
+  body.addColorStop(0.45, 'rgba(255,150,25,0.85)');
+  body.addColorStop(1, 'rgba(200,29,16,0)');
+  ctx.fillStyle = body;
+  circle(ctx, shot.x, shot.y, radius); ctx.fill();
+
+  // borda de brasa que se afasta e apaga
+  ctx.globalAlpha = fade * fade;
+  ctx.strokeStyle = BURN_RED;
+  ctx.lineWidth = 2.5;
+  circle(ctx, shot.x, shot.y, radius * 1.15); ctx.stroke();
+  ctx.restore();
+}
+
 function drawShots(ctx, p, shots) {
   shots.forEach(shot => {
     if (shot.type === 'tesla') return drawTesla(ctx, p, shot);
     if (shot.type === 'onda') return drawWave(ctx, p, shot);
+    if (shot.type === 'explosao') return drawExplosion(ctx, shot);
     ctx.save();
     ctx.translate(shot.x, shot.y);
     ctx.rotate(Math.atan2(shot.vy, shot.vx));

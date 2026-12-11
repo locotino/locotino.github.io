@@ -30,7 +30,7 @@ rodando o simulador `tools/balance_sim.py`, que lê os números direto de `js/co
 
 ### Dano e vida, lado a lado
 
-| Onda | Vida do alvo | Dano da torre (nível ≈ 0,7×onda) | DPS das 7 armas (nível 0) | Tempo p/ limpar a onda |
+| Sonic Wave | Vida do alvo | Dano da torre (nível ≈ 0,7×onda) | DPS das 7 armas (nível 0) | Tempo p/ limpar a onda |
 |---:|---:|---:|---:|---:|
 | 1 | 150 | 50 | 1.398 | 1,6 s |
 | 25 | 607 | 356 | 9.956 | 0,9 s |
@@ -55,11 +55,11 @@ quase plana por 2 horas e depois vira parede.
 | Raio | 640 | +10% | 0,7 | 627 | 2.032 | 3,2× | R$ 97 |
 | Tesla | 320 | +10% | 0,7 | 1.882 | 6.093 | 3,2× | R$ 97 |
 | Bumerangue | 480 | +10% | 0,5 | 336 | 6.534 | **19,4×** | R$ 12 |
-| Onda | 200 | +30% | 0,5 | 140 | 5.141 | **36,7×** | R$ 6 |
+| Sonic Wave | 200 | +30% | 0,5 | 140 | 5.141 | **36,7×** | R$ 6 |
 
 Todas as melhorias custam o mesmo (`[100, 200, 500, 1100, 2100, 3600, 5700, 8500]` = R$ 21.800
 no total), então "custo por +1% de DPS" mede o quanto cada arma vale a pena melhorar.
-Onda e bumerangue são 8 a 16 vezes mais eficientes que flecha/raio/tesla — e isso **não é
+Sonic Wave e bumerangue são 8 a 16 vezes mais eficientes que flecha/raio/tesla — e isso **não é
 intencional**, vem de `1 + slotLevel` alvos e de `1 + slotLevel × 0,1` na cadência ao mesmo tempo.
 
 ### Tiros para matar na onda 1 (vida 150)
@@ -69,7 +69,7 @@ intencional**, vem de `1 + slotLevel` alvos e de `1 + slotLevel × 0,1` na cadê
 | Canhão / Raio | 320 | 1 |
 | Bumerangue | 240 | 1 |
 | Tesla | 160 | 1 |
-| Flecha / Onda | 100 | 2 |
+| Flecha / Sonic Wave | 100 | 2 |
 | GATLING GUN | 40 | **4** |
 
 Com a vida base em 150, a GATLING precisa de 4 tiros e o canhão mata com **meio tiro** (overkill de 170).
@@ -99,7 +99,7 @@ vida(onda) = baseHp × (1 + 0,15 × (onda − 1)) × 1,02^(onda − 1)
 ```
 Com `baseHp = 400`:
 
-| Onda | Vida | Tempo por onda (7 armas, sem melhoria) | Com 3 melhorias por arma |
+| Sonic Wave | Vida | Tempo por onda (7 armas, sem melhoria) | Com 3 melhorias por arma |
 |---:|---:|---:|---:|
 | 1 | 400 | 4 s | 2 s |
 | 50 | 11.713 | 4 s | 2 s |
@@ -124,7 +124,7 @@ que hoje o jogo comunica bem na UI. Fica como plano B.
   com o mesmo dano do raio e a mesma cadência. É o dobro do raio pelo mesmo preço de melhoria.
 - Bumerangue: `hitsRemaining = 1 + slotLevel` **e** `ratePerLevel 0,1` **e** `damagePerLevel 0,1`.
   No nível 8 são 9 acertos por arremesso a 0,9 arremessos/s ≈ 8 acertos/s contra 1,6 tiros/s da flecha.
-- Onda: `arcDegrees` vai de 40° a 360° e o dano sobe 30%/nível → no nível 8 acerta **todos**
+- Sonic Wave: `arcDegrees` vai de 40° a 360° e o dano sobe 30%/nível → no nível 8 acerta **todos**
   os alvos do círculo a cada 1,1 s.
 
 Sugestão: separar os bônus. Dano por melhoria em todas as armas ≈ +10%; o **número de alvos**
@@ -209,10 +209,10 @@ Resultado esperado (DPS contra 1 alvo):
 | Raio | 627 | 7.452 | 11,9× |
 | Tesla | 225 | 2.680 | 11,9× |
 | Bumerangue | 231 | 1.895 | 8,2× |
-| Onda | 112 | 1.455 | 13× |
+| Sonic Wave | 112 | 1.455 | 13× |
 
 Ou seja: a **ordem de força** fica GATLING (maior DPS, mas exige ficar no alvo) > Raio >
-Flecha > Canhão/Tesla/Bumerangue > Onda (mais fraca sozinha, mas acerta em arco).
+Flecha > Canhão/Tesla/Bumerangue > Sonic Wave (mais fraca sozinha, mas acerta em arco).
 O ganho por melhoria fica entre 8× e 29× — o bumerangue deixa de ser 19× e a onda 37×.
 
 **Só com essas trocas de arma** (sem mexer na vida), a partida continua igual até a onda ~100 e
@@ -234,10 +234,10 @@ de forma que o dano **no nível 8 continua igual** — só o começo ficou mais 
 | Raio | 640% / +10% | 320% / +32,5% | igual (1.613) |
 | Tesla | 230% / +10% | 115% / +32,5% | igual (580) |
 | Bumerangue | 330% / +8% | 165% / +28,5% | igual (758) |
-| Onda | 160% / +20% | 80% / +52,5% | igual (582) |
+| Sonic Wave | 160% / +20% | 80% / +52,5% | igual (582) |
 
 Agora, na onda 1 (vida 400) e sem melhoria: Canhão 2 tiros, Raio 3, Flecha 5, Bumerangue 5,
-Tesla 7, GATLING 13, Onda 10. A GATLING continua sem dano por melhoria (o bônus dela é o combo).
+Tesla 7, GATLING 13, Sonic Wave 10. A GATLING continua sem dano por melhoria (o bônus dela é o combo).
 
 Efeito na partida simulada: 600 s → onda 59–80 (antes ~120); 3600 s → onda 187–431, dependendo
 do sorteio das armas. A partida passou a ter risco de verdade no meio.
@@ -256,7 +256,7 @@ Já está no `js/config.js` e no `js/enemies.js`:
 
 Efeito medido com `tools/balance_sim.py` depois da mudança:
 
-| Onda | Vida do alvo | Tempo por onda (sem melhoria) | Com 3 melhorias |
+| Sonic Wave | Vida do alvo | Tempo por onda (sem melhoria) | Com 3 melhorias |
 |---:|---:|---:|---:|
 | 1 | 400 | 4,4 s | 2,0 s |
 | 25 | 2.960 | 4,5 s | 2,1 s |
@@ -298,7 +298,7 @@ estão incluídas, combo da GATLING, alvos do Tesla/bumerangue/onda, XP, economi
 
 1. `baseHp: 150 → 400` e a fórmula de vida linear+composta (2 linhas em `enemies.js`).
 2. Trocar os 4 números de cada arma da tabela da seção 4.
-3. Bumerangue/Tesla/Onda: limitar o crescimento do **número de alvos** (seção 3-B).
+3. Bumerangue/Tesla/Sonic Wave: limitar o crescimento do **número de alvos** (seção 3-B).
 4. Canhão: marcas com 50% do dano e tempo de vida (seção 3-C).
 5. GATLING: `damagePerLevel` > 0 e combo por arma (seção 3-D).
 6. Veneno da flecha: teto (seção 3-E).

@@ -4,7 +4,7 @@ import {
   BOSS, ENEMY, MAX_LIVE_TARGETS, PASSIVE, WEAPON_REROLLS, WEAPON_SLOT_PRICE, WEAPON_SLOT_UPGRADE_MAX_LEVEL,
   FIRE_REPEAT_HIT_DAMAGE_BASE, FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL,
   ARROW_POISON_BASE_MAX_HP_PERCENT, ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL,
-  ARROW_POISON_DURATION_SECONDS, ARROW_POISON_TICK_INTERVAL_SECONDS
+  ARROW_POISON_DURATION_SECONDS, ARROW_POISON_TICK_INTERVAL_SECONDS, FIREBALL, WAVE_ATTACK
 } from './config.js';
 import { moneyPerKill, slotUpgradeCost, weaponCooldown, weaponDps, weaponDamage, weaponDamagePercent } from './stats.js';
 import { towerDamage, xpToNextLevel } from './progression.js';
@@ -18,6 +18,10 @@ const SPECIAL_STATS = {
   tesla: level => `Alvos por disparo: ${level >= WEAPON_SLOT_UPGRADE_MAX_LEVEL ? 'Todos' : level + 1}`,
   canhao: level => `Marcas por impacto: ${level + 1}`,
   fogo: level => `Dano por acerto consecutivo: +${Math.round((FIRE_REPEAT_HIT_DAMAGE_BASE + level * FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL) * 100)}% por acerto`,
+  raio: level => `Explosão: ${Math.round(FIREBALL.splashPercent * 100)}% do tiro num raio de ${FIREBALL.splashRadius}px · ` +
+    `Fogo: ${Math.round((FIREBALL.burnPercent + level * FIREBALL.burnPercentPerLevel) * 100)}% do tiro por segundo ` +
+    `durante ${FIREBALL.burnSeconds}s (não acumula, só renova)`,
+  onda: level => `Arco: ${Math.round(WAVE_ATTACK.baseArcDegrees + (360 - WAVE_ATTACK.baseArcDegrees) * Math.min(1, level / WEAPON_SLOT_UPGRADE_MAX_LEVEL))}°`,
   // Passivas: mostram o bônus total que já estão dando à torre, não um número por tiro.
   mineracao: (level, weapon) => `Ouro por abate: +${Math.round((PASSIVE.ouro + level * weapon.passivePerLevel) * 100)}%`,
   nucleo: (level, weapon) => `Dano da torre: +${Math.round((PASSIVE.dano + level * weapon.passivePerLevel) * 100)}%`,

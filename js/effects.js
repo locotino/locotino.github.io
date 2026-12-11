@@ -2,7 +2,8 @@
 import {
   FIRE_REPEAT_HIT_DAMAGE_BASE, FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL,
   ARROW_POISON_BASE_MAX_HP_PERCENT, ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL,
-  ARROW_POISON_TICK_INTERVAL_SECONDS, ARROW_POISON_DURATION_SECONDS
+  ARROW_POISON_TICK_INTERVAL_SECONDS, ARROW_POISON_DURATION_SECONDS,
+  FIREBALL
 } from './config.js';
 import { getWeapon } from './state.js';
 import { damageTarget } from './combat.js';
@@ -74,6 +75,62 @@ export function processArrowPoison(state, dt) {
     if (state.targets.includes(enemy) && enemy.poisonTimeRemaining <= 0) {
       enemy.poisonPercent = 0;
       enemy.poisonTickRemaining = ARROW_POISON_TICK_INTERVAL_SECONDS;
+    }
+  }
+}
+
+// ---------- Fire Ball: explosão + alvo em chamas ----------
+// O tiro que acerta o alvo já causou o dano principal (projectiles.js). Aqui ficam as duas
+// coisas que o Fire Ball deixa para trás:
+//   1) a explosão, que atinge quem está perto do alvo;
+//   2) a marca de fogo no alvo, que queima por segundo enquanto durar.
+// O fogo NÃO acumula: aplicar de novo só reinicia o tempo (e atualiza a força do queimado).
+
+// Dano do fogo por segundo, relativo ao dano do tiro (ver FIREBALL no config).
+export function fireBurnDamage(weapon, shotDamage) {
+  return shotDamage * (FIREBALL.burnPercent + weapon.slotLevel * FIREBALL.burnPercentPerLevel);
+}
+
+// Marca o alvo (ou renova a marca) e explode nos vizinhos. Devolve quantos vizinhos foram
+// atingidos pela explosão, o que também é útil nos testes.
+export function applyFireBall(state, enemy, shotDamage, weapon) {
+  // 1) explosão: todo mundo encostado no alvo toma uma fração do tiro
+  const splash = shotDamage * FIREBALL.splashPercent;
+  let hit = 0;
+  for (const other of [...state.targets]) {
+    if (other === enemy || !state.targets.includes(other)) continue;
+    const distance = Math.hypot(other.x - enemy.x, other.y - enemy.y);
+    if (distance > FIREBALL.splashRadius + other.r) continue;
+    state.shots.push({ type: 'explosao', x: enemy.x, y: enemy.y, age: 0, duration: 0.28 });
+    damageTarget(state, other, splash, weapon);
+    hit++;
+    if (state.gameOver) return hit;
+  }
+
+  // 2) fogo: marca o alvo que foi atingido (renova o tempo se já estava queimando)
+  if (!state.targets.includes(enemy)) return hit;
+  enemy.burnTimeRemaining = FIREBALL.burnSeconds;
+  enemy.burnTickRemaining = FIREBALL.burnTickSeconds;
+  enemy.burnPerSecond = fireBurnDamage(weapon, shotDamage);
+  return hit;
+}
+
+// Pulso do fogo: a cada burnTickSeconds o alvo marcado toma (dano por segundo × intervalo).
+export function processFireBurn(state, dt) {
+  const fireball = getWeapon(state, 'raio');
+  for (const enemy of [...state.targets]) {
+    if (!state.targets.includes(enemy) || !(enemy.burnTimeRemaining > 0)) continue;
+    const activeTime = Math.min(dt, enemy.burnTimeRemaining);
+    enemy.burnTimeRemaining -= activeTime;
+    enemy.burnTickRemaining -= activeTime;
+    while (enemy.burnTickRemaining <= 0 && state.targets.includes(enemy)) {
+      damageTarget(state, enemy, enemy.burnPerSecond * FIREBALL.burnTickSeconds, fireball, true);
+      enemy.burnTickRemaining += FIREBALL.burnTickSeconds;
+      if (state.gameOver) return;
+    }
+    if (state.targets.includes(enemy) && enemy.burnTimeRemaining <= 0) {
+      enemy.burnTimeRemaining = 0;
+      enemy.burnPerSecond = 0;
     }
   }
 }

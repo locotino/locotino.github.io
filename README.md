@@ -78,6 +78,22 @@ python tools/balance_sim.py                        # DPS, tempo para matar e cus
 python tools/balance_sim.py --sim --segundos 1200  # partida simulada (torre automática)
 ```
 
+## Fire Ball (antiga arma "Raio")
+
+O id interno continua `raio` (desenho, mira e simulador dependem dele); o nome no jogo é
+**Fire Ball**. Ao acertar, o tiro faz duas coisas além do dano normal:
+
+- **Explosão:** quem estiver a até **70 px** do alvo leva **50%** do dano do tiro (o alvo
+  principal não leva de novo — ele já levou o tiro inteiro).
+- **Marca de fogo:** o alvo fica com um **triângulo vermelho** acima do corpo e o núcleo
+  avermelhado, e queima **25% do dano do tiro por segundo** (+2 pontos percentuais por
+  melhoria) durante **3 s**. O fogo dá dano em pulsos de 0,5 s.
+- **Não acumula:** acertar de novo **só reinicia o tempo** e atualiza a força do queimado —
+  nunca soma duas queimaduras.
+
+Tudo em `FIREBALL` no `js/config.js`; a lógica em `applyFireBall` e `processFireBurn`
+(`js/effects.js`), chamados pelo impacto do projétil e pelo laço principal.
+
 ## Layout da tela
 
 A arena é um canvas de **960 × 520** (antes 800 × 450) e os **8 espaços de arma ficam em uma linha

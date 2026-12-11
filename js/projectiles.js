@@ -2,7 +2,7 @@
 import { BOOMERANG, ARROW_HOMING_TURN_RATE } from './config.js';
 import { getWeapon } from './state.js';
 import { damageTarget } from './combat.js';
-import { leaveCannonMarks, applyArrowPoison, fireComboDamage } from './effects.js';
+import { leaveCannonMarks, applyArrowPoison, applyFireBall, fireComboDamage } from './effects.js';
 
 // Bumerangue: ganha raio até o alvo e depois orbita a torre.
 function moveBoomerang(state, shot, dt) {
@@ -95,12 +95,19 @@ function onHit(state, shot, enemy) {
   const damage = shot.type === 'fogo' ? fireComboDamage(weapon, enemy, shot.dmg) : shot.dmg;
   damageTarget(state, enemy, damage, weapon);
   if (shot.type === 'flecha' && state.targets.includes(enemy)) applyArrowPoison(enemy, weapon);
+  // Fire Ball: explode nos vizinhos e deixa o alvo em chamas (o dano do tiro já foi aplicado acima)
+  if (shot.type === 'raio' && state.targets.includes(enemy)) applyFireBall(state, enemy, shot.dmg, weapon);
 }
 
 export function updateShots(state, dt) {
   const shots = state.shots;
   for (const shot of shots) {
     if (shot.type === 'tesla') { // só um clarão visual; o dano já foi aplicado no disparo
+      shot.age += dt;
+      if (shot.age >= shot.duration) shot.dead = true;
+      continue;
+    }
+    if (shot.type === 'explosao') { // anel visual do Fire Ball
       shot.age += dt;
       if (shot.age >= shot.duration) shot.dead = true;
       continue;

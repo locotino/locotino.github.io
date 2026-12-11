@@ -3,7 +3,7 @@
 import { createState } from './state.js';
 import { spawnWave, moveTargets, updateEnemySpawns } from './enemies.js';
 import { advanceWave, WAVE_END } from './waves.js';
-import { processArrowPoison, triggerCannonMarks } from './effects.js';
+import { processArrowPoison, processFireBurn, triggerCannonMarks } from './effects.js';
 import { updateWeapons } from './weapons.js';
 import { updateShots } from './projectiles.js';
 import { buyWeaponSlot, rerollWeaponSlot, upgradeWeaponSlot } from './shop.js';
@@ -26,6 +26,8 @@ export function update(state, dt) {
   updateEnemySpawns(state, dt);
   if (state.gameOver) return;
   processArrowPoison(state, dt);
+  if (state.gameOver) return;
+  processFireBurn(state, dt);
   if (state.gameOver) return;
   triggerCannonMarks(state);
   if (state.gameOver) return;

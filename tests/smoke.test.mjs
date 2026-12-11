@@ -13,12 +13,13 @@ import { advanceWave, WAVE_END } from '../js/waves.js';
 import { aimAngle } from '../js/targeting.js';
 import { advanceWave, WAVE_END } from '../js/waves.js';
 import { damageTarget } from '../js/combat.js';
+import { applyFireBall, fireBurnDamage, processFireBurn } from '../js/effects.js';
 import { addGold, addTargetHealth, equipFree, levelUpTower } from '../js/dev.js';
 import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
   MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
   WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS, WEAPON_REROLLS,
-  WAVE_CLEAR_REWARD
+  WAVE_CLEAR_REWARD, FIREBALL
 } from '../js/config.js';
 
 // Bônus de uma melhoria nas passivas (todas usam o mesmo valor hoje; o teste confere o número real).
@@ -338,6 +339,73 @@ test('os alvos orbitam dentro da arena (não encostam na borda)', () => {
   const folga = Math.min(width, height) / 2 - ENEMY.orbitRadius;
   assert.ok(folga > ENEMY.radius * BOSS.radiusScale, 'o chefe não pode sair da arena');
   assert.equal(tower.x, width / 2);
+});
+
+test('Fire Ball: a explosão atinge os vizinhos e não o alvo principal', () => {
+  const game = newGame();
+  const { state } = game;
+  run(game, 2);
+  const weapon = state.weapons.find(item => item.id === 'raio');
+  equipFree(state, 'raio');
+  const [alvo, vizinho, longe] = state.targets;
+  assert.ok(alvo && vizinho, 'precisa de dois alvos');
+  // coloca o vizinho colado e o terceiro longe
+  vizinho.x = alvo.x + 10; vizinho.y = alvo.y;
+  longe.x = alvo.x + FIREBALL.splashRadius + longe.r + 50; longe.y = alvo.y;
+
+  const hpAlvo = alvo.hp, hpVizinho = vizinho.hp, hpLonge = longe.hp;
+  const atingidos = applyFireBall(state, alvo, 100, weapon);
+  assert.equal(atingidos, 1, 'só o vizinho de perto leva a explosão');
+  assert.equal(vizinho.hp, hpVizinho - 50, 'o vizinho leva 50% do dano do tiro');
+  assert.equal(longe.hp, hpLonge, 'quem está longe não é atingido');
+  assert.equal(alvo.hp, hpAlvo, 'o alvo principal não leva a explosão (ele levou o tiro)');
+  assert.ok(state.shots.some(shot => shot.type === 'explosao'), 'o anel da explosão é criado');
+});
+
+test('Fire Ball: marca o alvo e queima por segundo, sem acumular', () => {
+  const game = newGame();
+  const { state } = game;
+  run(game, 2);
+  const weapon = state.weapons.find(item => item.id === 'raio');
+  equipFree(state, 'raio');
+  const alvo = state.targets[0];
+  alvo.hp = 1e6; alvo.maxHp = 1e6;
+
+  applyFireBall(state, alvo, 100, weapon);
+  assert.equal(alvo.burnTimeRemaining, FIREBALL.burnSeconds);
+  assert.equal(alvo.burnPerSecond, fireBurnDamage(weapon, 100));
+  assert.equal(fireBurnDamage(weapon, 100), 100 * FIREBALL.burnPercent, 'nível 0 usa o bônus base');
+
+  // meio segundo depois: um pulso de fogo
+  const antes = alvo.hp;
+  processFireBurn(state, FIREBALL.burnTickSeconds);
+  const danoPulso = antes - alvo.hp;
+  assert.equal(danoPulso, Math.round(alvo.burnPerSecond * FIREBALL.burnTickSeconds));
+
+  // aplicar de novo NÃO acumula: só renova o tempo
+  const porSegundo = alvo.burnPerSecond;
+  applyFireBall(state, alvo, 100, weapon);
+  assert.equal(alvo.burnPerSecond, porSegundo, 'o fogo não soma com o anterior');
+  assert.equal(alvo.burnTimeRemaining, FIREBALL.burnSeconds, 'aplicar de novo reseta o tempo');
+
+  // o fogo acaba e o alvo deixa de queimar
+  processFireBurn(state, FIREBALL.burnSeconds + 0.1);
+  assert.equal(alvo.burnTimeRemaining, 0);
+  assert.equal(alvo.burnPerSecond, 0);
+  const hpFinal = alvo.hp;
+  processFireBurn(state, 1);
+  assert.equal(alvo.hp, hpFinal, 'sem marca não há mais dano de fogo');
+});
+
+test('Fire Ball: nível de melhoria aumenta o fogo por segundo', () => {
+  const game = newGame();
+  const weapon = game.state.weapons.find(item => item.id === 'raio');
+  equipFree(game.state, 'raio');
+  const nivel0 = fireBurnDamage(weapon, 100);
+  weapon.slotLevel = 8;
+  const nivel8 = fireBurnDamage(weapon, 100);
+  assert.ok(nivel8 > nivel0, 'melhorias aumentam o fogo');
+  assert.equal(nivel8, 100 * (FIREBALL.burnPercent + 8 * FIREBALL.burnPercentPerLevel));
 });
 
 test('vencer a onda (limpar antes do tempo) paga 200 de ouro', () => {

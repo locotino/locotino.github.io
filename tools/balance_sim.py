@@ -68,7 +68,7 @@ def load_config(path=CONFIG):
     cfg = {}
     for name in ["WEAPONS", "WEAPON_SLOT_COUNT", "WEAPON_SLOT_PRICE", "STARTING_MONEY", "INITIAL_STATS",
                  "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "ENEMY_SPAWN_INTERVAL_SECONDS",
-                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY", "BOSS", "WAVE_CLEAR_REWARD",
+                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY", "BOSS", "WAVE_CLEAR_REWARD", "FIREBALL",
                  "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL",
                  "FIRE_REPEAT_HIT_DAMAGE_BASE", "FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL",
                  "ARROW_POISON_BASE_MAX_HP_PERCENT", "ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL",
@@ -156,6 +156,11 @@ def weapon_dps(cfg, w, level, slot_level, enemies=1):
     if wid == "flecha":
         # + veneno: % da vida máx por acerto, renovado a cada acerto, 1 pulso por segundo
         return dmg * shots
+    if wid == "raio":
+        # Fire Ball: explosão (fração do tiro em quem está perto) + fogo no alvo que não acumula.
+        # O fogo é contínuo, então aqui só entra o DPS por segundo de fogo do alvo atingido.
+        burn = cfg["FIREBALL"]["burnPercent"] + slot_level * cfg["FIREBALL"]["burnPercentPerLevel"]
+        return dmg * shots + dmg * burn
     return dmg * shots
 
 
