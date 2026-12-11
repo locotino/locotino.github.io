@@ -60,7 +60,10 @@ test('interface, desenho e painel dev funcionam em uma partida completa', () => 
   assert.ok(passive.on, 'passiva deveria ser equipada pelo painel dev');
   const passiveSlot = game.state.weaponSlots.findIndex(s => s.weapon === passive);
   assert.ok(passiveSlot >= 0);
-  assert.match(elements.get('weapons').children[passiveSlot].children[2].textContent, /Apoio: \+\d+%/);
+  // a interface do teste roda em modo dev: os detalhes aparecem no cartão
+  const passiveCard = elements.get('weapons').children[passiveSlot];
+  assert.equal(passiveCard.children[2].hidden, false, 'modo dev mostra os detalhes');
+  assert.match(passiveCard.children[2].children[1].textContent, /Apoio: \+\d+%/);
 
   for (let t = 0; t < 40; t += 1 / 60) {
     game.update(1 / 60);
@@ -90,4 +93,57 @@ test('interface, desenho e painel dev funcionam em uma partida completa', () => 
   game.reset(); ui.refresh();
   assert.equal(elements.get('gold').textContent, String(STARTING_MONEY));
   assert.equal(elements.get('towerLevel').textContent, '1');
+});
+
+// Versão do jogador: sem os números de apoio, só nome, nível, DPS e o botão.
+test('interface limpa (sem modo dev) esconde os detalhes de cada arma', () => {
+  const game = createGame({ width: 800, height: 450 });
+  const ui = createGameUI(game, { details: false });
+  game.state.stats.gold = 1e6;
+  const weapon = game.state.weapons.find(w => !w.passive);
+  game.state.weaponSlots[0].weapon = weapon;
+  weapon.on = true;
+  ui.refresh();
+  for (let t = 0; t < 2; t += 1 / 60) { game.update(1 / 60); ui.tick(); }
+
+  const card = elements.get('weapons').children[0];
+  const [title, dps, details] = card.children;
+  assert.match(title.textContent, /nível 0\/8$/);
+  assert.equal(dps.hidden, false, 'o DPS deveria aparecer');
+  assert.match(dps.textContent, /^DPS \(5s\): [\d.]+$/);
+  // compacto: os detalhes (descrição, dano, efeito, botão) ficam fechados e abrem no hover (CSS)
+  assert.equal(details.hidden, true, 'os detalhes só abrem no hover');
+  assert.equal(details.children.length, 4);
+  assert.match(details.children[3].textContent, /^Melhorar · R\$ \d+$/);
+
+  // passiva na versão do jogador: nem DPS (seria sempre zero)
+  const passive = game.state.weapons.find(w => w.passive);
+  game.state.weaponSlots[1].weapon = passive;
+  passive.on = true;
+  ui.refresh();
+  ui.tick();
+  assert.equal(elements.get('weapons').children[1].children[1].hidden, true);
+  // e a vida dos alvos fica só no modo dev
+  assert.doesNotMatch(elements.get('stat').textContent, /Vida do alvo/);
+});
+
+// Espaço vazio: o botão de comprar é o cartão inteiro, então aparece sem hover.
+test('espaço vazio mostra o botão de comprar sem precisar de hover', () => {
+  const game = createGame({ width: 800, height: 450 });
+  const ui = createGameUI(game, { details: false });
+  ui.refresh();
+  const cards = elements.get('weapons').children;
+  cards.forEach(card => {
+    const [title, dps, details] = card.children;
+    const button = details.children[3];
+    assert.equal(title.textContent, 'Espaço vazio');
+    assert.equal(details.hidden, false, 'o botão de comprar não pode ficar escondido');
+    assert.match(button.textContent, /^Comprar · R\$ \d+$/);
+  });
+  // com dinheiro, o clique compra e o cartão passa a ser compacto com os detalhes fechados
+  game.state.stats.gold = 1e6;
+  ui.refresh();
+  cards[0].children[2].children[3].click();
+  assert.ok(game.state.weaponSlots[0].weapon, 'deveria ter comprado');
+  assert.equal(cards[0].children[2].hidden, true, 'com arma, os detalhes fecham até o hover');
 });

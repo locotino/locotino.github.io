@@ -2,14 +2,16 @@
 import { createGame } from './game.js';
 import { createGameUI } from './ui.js';
 import { createRenderer } from './renderer.js';
-import { setupDevTools } from './dev.js';
+import { isDevMode, setupDevTools } from './dev.js';
 
 const SIMULATION_STEP_SECONDS = 1 / 60;
 const SIMULATION_INTERVAL_MS = 1000 / 60;
 
 const canvas = document.getElementById('c');
 const game = createGame({ width: canvas.width, height: canvas.height });
-const ui = createGameUI(game);
+// Os números de apoio só aparecem no modo DEV (?dev ou localhost); para o jogador o cartão
+// de cada arma fica com nome, nível, DPS e o botão de melhoria.
+const ui = createGameUI(game, { details: isDevMode() });
 const renderer = createRenderer(canvas);
 const devTools = setupDevTools(game);
 

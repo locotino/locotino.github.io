@@ -220,7 +220,31 @@ só fica mais difícil depois. Para o efeito completo é preciso também a mudan
 
 ---
 
-## 4b. Aplicado (commit `Balanceamento: vida dos alvos e dano das armas`)
+## 4b. Dano inicial menor (sem melhorias)
+
+As armas matavam o alvo da onda 1 sem nenhuma melhoria (Canhão em 1 tiro, Raio em 2).
+O `damagePercent` de todas caiu para **metade** e o `damagePerLevel` subiu o equivalente,
+de forma que o dano **no nível 8 continua igual** — só o começo ficou mais fraco:
+
+| Arma | Antes | Agora | Dano no nível 8 |
+|---|---|---|---|
+| Flecha | 360% / +6% | 180% / +24,5% | igual (746) |
+| GATLING | 130% / 0 | 65% / +12,5% | igual (182) |
+| Canhão | 800% / +20% | 400% / +52,5% | igual (2.912) |
+| Raio | 640% / +10% | 320% / +32,5% | igual (1.613) |
+| Tesla | 230% / +10% | 115% / +32,5% | igual (580) |
+| Bumerangue | 330% / +8% | 165% / +28,5% | igual (758) |
+| Onda | 160% / +20% | 80% / +52,5% | igual (582) |
+
+Agora, na onda 1 (vida 400) e sem melhoria: Canhão 2 tiros, Raio 3, Flecha 5, Bumerangue 5,
+Tesla 7, GATLING 13, Onda 10. A GATLING continua sem dano por melhoria (o bônus dela é o combo).
+
+Efeito na partida simulada: 600 s → onda 59–80 (antes ~120); 3600 s → onda 187–431, dependendo
+do sorteio das armas. A partida passou a ter risco de verdade no meio.
+
+---
+
+## 4a. Aplicado antes (commit `Balanceamento: vida dos alvos e dano das armas`)
 
 Já está no `js/config.js` e no `js/enemies.js`:
 

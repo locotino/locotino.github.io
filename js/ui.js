@@ -34,7 +34,9 @@ const formatWaveTime = seconds => {
 
 const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
 
-export function createGameUI(game) {
+// options.details = true mostra os números de apoio (dano, cadência, efeitos). Sem isso, o
+// cartão fica limpo para o jogador: nome, nível, DPS e o botão. O painel DEV liga os detalhes.
+export function createGameUI(game, { details = false } = {}) {
   const $ = id => document.getElementById(id);
   const levelElement = $('towerLevel'), towerDamageElement = $('towerDamage'), xpTextElement = $('xpText');
   const xpBar = $('xpBar'), xpFill = $('xpFill');
@@ -42,14 +44,17 @@ export function createGameUI(game) {
   let lastDpsUpdate = -Infinity;
 
   function createSlotView(index) {
-    const root = document.createElement('div');
+    const root = document.createElement('article');
     root.className = 'weapon weapon-slot';
     const title = document.createElement('b');
+    const dps = document.createElement('span');
+    const details = document.createElement('div');
     const desc = document.createElement('span');
     const bonus = document.createElement('span');
     const special = document.createElement('span');
-    const dps = document.createElement('span');
     const button = document.createElement('button');
+    details.className = 'weapon-details';
+    details.hidden = true; // só abre no hover, no toque ou no modo DEV
     special.className = 'weapon-special-stat';
     dps.className = 'weapon-damage';
     button.type = 'button';
@@ -60,9 +65,10 @@ export function createGameUI(game) {
       if (slot.weapon) game.actions.upgradeWeaponSlot(index);
       else game.actions.buyWeaponSlot(index);
     });
-    root.append(title, desc, bonus, special, dps, button);
+    details.append(desc, bonus, special, button);
+    root.append(title, dps, details);
     weaponsElement.appendChild(root);
-    return { root, title, desc, bonus, special, dps, button };
+    return { root, title, dps, details, desc, bonus, special, button };
   }
 
   const slotViews = game.state.weaponSlots.map((_, index) => createSlotView(index));
@@ -71,15 +77,22 @@ export function createGameUI(game) {
     const { gold } = game.state.stats;
     const weapon = slot.weapon;
     view.root.classList.toggle('locked', !weapon);
-    view.bonus.hidden = view.special.hidden = view.dps.hidden = !weapon;
+    view.root.classList.toggle('passive', Boolean(weapon?.passive));
+    view.dps.hidden = !weapon;
+    // O modo DEV mostra tudo sempre; para o jogador o cartão fica compacto e abre no hover.
+    // Espaço vazio é a exceção: o botão de COMPRAR é o cartão inteiro, então fica sempre visível
+    // (esconder os detalhes escondia o botão e a loja ficava sem como comprar).
+    view.details.hidden = Boolean(weapon) && !details;
 
     if (!weapon) {
       setText(view.title, 'Espaço vazio');
       setText(view.desc, 'Arma aleatória ainda não obtida');
       setText(view.button, `Comprar · R$ ${WEAPON_SLOT_PRICE}`);
       view.button.disabled = gold < WEAPON_SLOT_PRICE;
+      view.desc.hidden = true; // no cartão compacto o texto de compra já explica
       return;
     }
+    view.desc.hidden = false;
     const maxed = slot.level >= WEAPON_SLOT_UPGRADE_MAX_LEVEL;
     const specialText = SPECIAL_STATS[weapon.id]?.(slot.level, weapon) ?? '';
     setText(view.title, `${weapon.nome} · nível ${slot.level}/${WEAPON_SLOT_UPGRADE_MAX_LEVEL}`);
@@ -94,6 +107,7 @@ export function createGameUI(game) {
     }
     setText(view.special, specialText);
     view.special.hidden = !specialText;
+
     setText(view.button, maxed ? 'Nível máximo' : `Melhorar · R$ ${slotUpgradeCost(slot.level)}`);
     view.button.disabled = maxed || gold < slotUpgradeCost(slot.level);
   }
@@ -105,10 +119,11 @@ export function createGameUI(game) {
     const needed = xpToNextLevel(stats.level);
     const percent = Math.min(100, stats.xp / needed * 100);
     setText(levelElement, String(stats.level));
-    // Dano da torre já com o Núcleo: é esse número que todas as armas usam como base.
+    // Dano da torre já com o Núcleo (é esse número que todas as armas usam como base).
+    // O detalhe "com apoio" fica só no modo DEV.
     const damage = towerDamage(stats.level);
     const withNucleo = Math.round(damage * (1 + passiveBonus(game.state, 'dano')));
-    setText(towerDamageElement, withNucleo === damage
+    setText(towerDamageElement, withNucleo === damage || !details
       ? `Dano base: ${damage}`
       : `Dano base: ${damage} · com apoio: ${withNucleo}`);
     setText(xpTextElement, `${stats.xp}/${needed} XP`);
@@ -117,12 +132,13 @@ export function createGameUI(game) {
       xpFill.style.width = width;
       xpBar.setAttribute('aria-valuenow', String(Math.round(percent)));
     }
+    const growthText = `Vida do alvo: ${waveHp} (+${Math.round(ENEMY.hpGrowthLinearPerWave * 100)}% e ` +
+      `×${(1 + ENEMY.hpGrowthPerWave).toFixed(2)} por onda)`;
     setText(rewardElement, `Recompensa por alvo: R$ ${moneyPerKill(game.state)}`);
     setText(statElement,
       `Onda: ${stats.wave} · Tempo: ${formatWaveTime(stats.waveTimeRemaining)} · ` +
-      `Alvos vivos: ${stats.aliveTargets}/${MAX_LIVE_TARGETS} · Alvos destruídos: ${stats.kills} · ` +
-      `Vida do alvo: ${waveHp} (+${Math.round(ENEMY.hpGrowthLinearPerWave * 100)}% e ` +
-      `×${(1 + ENEMY.hpGrowthPerWave).toFixed(2)} por onda)`);
+      `Alvos vivos: ${stats.aliveTargets}/${MAX_LIVE_TARGETS} · Alvos destruídos: ${stats.kills}` +
+      (details ? ` · ${growthText}` : ''));
   }
 
   // Redesenho completo, chamado quando algo importante muda (state.dirty).
@@ -139,7 +155,13 @@ export function createGameUI(game) {
     if (Math.abs(state.gameTime - lastDpsUpdate) < DPS_REFRESH_SECONDS) return;
     lastDpsUpdate = state.gameTime;
     state.weaponSlots.forEach((slot, index) => {
-      if (slot.weapon) setText(slotViews[index].dps, `DPS (5s): ${weaponDps(state, slot.weapon).toFixed(1)}`);
+      if (!slot.weapon) return;
+      // Passivas não causam dano: DPS zero só confundiria. Para o jogador, o cartão da passiva
+      // fica sem essa linha; no modo DEV ela aparece para deixar claro que não atira.
+      const view = slotViews[index];
+      const showDps = details || !slot.weapon.passive;
+      view.dps.hidden = !showDps;
+      if (showDps) setText(view.dps, `DPS (5s): ${weaponDps(state, slot.weapon).toFixed(1)}`);
     });
   }
 

@@ -53,13 +53,31 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 .gold{font-weight:700;font-size:1.2rem}
 .stat{width:100%;color:var(--muted);font-size:.9rem}
 
-.weapons{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
-.weapon{padding:10px 12px;border:1px solid var(--ok);border-radius:8px;background:var(--panel)}
+/* O cartão é compacto (nome + nível, DPS e botão). A descrição, o dano e o efeito especial
+   ficam em .weapon-details e só aparecem no hover (ou no toque, no celular). No modo DEV o
+   ui.js deixa os detalhes sempre visíveis. */
+.weapons{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+.weapon{padding:8px 10px;border:1px solid var(--ok);border-radius:8px;background:var(--panel);position:relative}
 .weapon b,.weapon span{display:block}           /* cada informação em sua própria linha */
+.weapon b{font-size:.95rem;line-height:1.25}
 .weapon span{color:var(--muted);font-size:.9rem}
 .weapon [hidden]{display:none}
 .weapon.locked{border-color:var(--line);opacity:.6}
 .weapon .slot-action{width:100%;margin-top:8px;text-align:center}
+.weapon .weapon-damage{font-size:.85rem;margin-top:2px}
+.weapon .weapon-details{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.weapon .weapon-details span{font-size:.82rem;line-height:1.3}
+/* Passivas: borda tracejada para o jogador ver de longe que aquela arma não atira. */
+.weapon.passive{border-style:dashed}
+@media (hover:hover){
+  .weapon:not(.locked):hover{z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+  .weapon:not(.locked):hover .weapon-details{display:block}   /* sobrepõe o [hidden] */
+}
+/* Celular: sem hover, os detalhes aparecem no toque (:active) enquanto o dedo está no cartão. */
+@media (hover:none){
+  .weapon:not(.locked):active .weapon-details{display:block}
+}
+.weapon .slot-action{font-size:.9rem;padding:8px 10px}
 
 /* ---------- Menu lateral ---------- */
 .sidebar{
