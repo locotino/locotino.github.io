@@ -1,7 +1,7 @@
 // Interface HTML (HUD e loja). Cria os elementos UMA vez e só atualiza textos/estados,
 // em vez de recriar tudo a cada morte (o que podia perder cliques em botões).
 import {
-  ENEMY, MAX_LIVE_TARGETS, PASSIVE, WEAPON_SLOT_PRICE, WEAPON_SLOT_UPGRADE_MAX_LEVEL,
+  BOSS, ENEMY, MAX_LIVE_TARGETS, PASSIVE, WEAPON_SLOT_PRICE, WEAPON_SLOT_UPGRADE_MAX_LEVEL,
   FIRE_REPEAT_HIT_DAMAGE_BASE, FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL,
   ARROW_POISON_BASE_MAX_HP_PERCENT, ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL,
   ARROW_POISON_DURATION_SECONDS, ARROW_POISON_TICK_INTERVAL_SECONDS
@@ -146,7 +146,12 @@ export function createGameUI(game, { details = false } = {}) {
     }
     const growthText = `Vida do alvo: ${waveHp} (+${Math.round(ENEMY.hpGrowthLinearPerWave * 100)}% e ` +
       `×${(1 + ENEMY.hpGrowthPerWave).toFixed(2)} por onda)`;
-    setText(rewardElement, `Recompensa por alvo: R$ ${moneyPerKill(game.state)}`);
+    // Onda de chefe: o jogador vê antes de o chefe nascer.
+    const nextBoss = BOSS.everyWaves - (stats.wave % BOSS.everyWaves);
+    const bossText = stats.wave % BOSS.everyWaves === 0
+      ? ' · ONDA DE CHEFE'
+      : ` · Chefe em ${nextBoss} onda${nextBoss > 1 ? 's' : ''}`;
+    setText(rewardElement, `Recompensa por alvo: R$ ${moneyPerKill(game.state)}${bossText}`);
     setText(statElement,
       `Onda: ${stats.wave} · Tempo: ${formatWaveTime(stats.waveTimeRemaining)} · ` +
       `Alvos vivos: ${stats.aliveTargets}/${MAX_LIVE_TARGETS} · Alvos destruídos: ${stats.kills}` +

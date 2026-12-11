@@ -68,7 +68,7 @@ def load_config(path=CONFIG):
     cfg = {}
     for name in ["WEAPONS", "WEAPON_SLOT_COUNT", "WEAPON_SLOT_PRICE", "STARTING_MONEY", "INITIAL_STATS",
                  "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "ENEMY_SPAWN_INTERVAL_SECONDS",
-                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY",
+                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY", "BOSS",
                  "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL",
                  "FIRE_REPEAT_HIT_DAMAGE_BASE", "FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL",
                  "ARROW_POISON_BASE_MAX_HP_PERCENT", "ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL",
@@ -193,19 +193,26 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
     next_id = 0
     dps_window = []
 
-    def spawn(hp):
+    def spawn(hp, boss=False):
         nonlocal next_id
-        targets.append({"id": next_id, "hp": hp, "maxHp": hp,
+        targets.append({"id": next_id, "hp": hp, "maxHp": hp, "boss": boss,
                         "theta": cfg["ENEMY"]["spawnAngle"],
                         "omega": cfg["ENEMY"]["baseOmega"] + ((next_id + 1) % omega_variants) * cfg["ENEMY"]["omegaStep"],
                         "poison": 0.0})
         next_id += 1
+
+    def boss_wave(w):
+        every = cfg["BOSS"]["everyWaves"]
+        return every > 0 and w % every == 0
 
     def new_wave():
         nonlocal wave, wave_time
         wave += 1
         wave_time = cfg["WAVE_DURATION_SECONDS"]
         queue.append([cfg["ENEMIES_PER_WAVE"], wave_hp(cfg, wave), cfg["ENEMY_SPAWN_INTERVAL_SECONDS"]])
+        if boss_wave(wave):  # o chefe entra depois dos comuns
+            queue.append([1, round(wave_hp(cfg, wave) * cfg["BOSS"]["hpScale"]),
+                          cfg["ENEMY_SPAWN_INTERVAL_SECONDS"]])
 
     queue.append([cfg["ENEMIES_PER_WAVE"], wave_hp(cfg, 1), cfg["ENEMY_SPAWN_INTERVAL_SECONDS"]])
 
@@ -249,7 +256,7 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
             while queue and q[2] <= 0 and q[0] > 0:
                 spawn(q[1])
                 q[0] -= 1
-                if len(targets) > cfg["MAX_LIVE_TARGETS"]:
+                if sum(cfg["BOSS"]["liveTargetsSlots"] if t.get("boss") else 1 for t in targets) > cfg["MAX_LIVE_TARGETS"]:
                     game_over = f"alvos vivos > {cfg['MAX_LIVE_TARGETS']} (onda {wave})"
                     break
                 q[2] += cfg["ENEMY_SPAWN_INTERVAL_SECONDS"]
@@ -311,8 +318,13 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
                 targets.remove(tg)
                 kills += 1
                 kills_toward += 1
-                gold += kill_reward
-                xp += cfg["TOWER_XP"]["perKill"]
+                # chefe paga e dá mais XP, mas conta como um abate só
+                if tg.get("boss"):
+                    gold += round(kill_reward * cfg["BOSS"]["rewardScale"])
+                    xp += cfg["TOWER_XP"]["perKill"] * cfg["BOSS"]["xpScale"]
+                else:
+                    gold += kill_reward
+                    xp += cfg["TOWER_XP"]["perKill"]
                 while xp >= xp_to_next(cfg, level):
                     xp -= xp_to_next(cfg, level)
                     level += 1

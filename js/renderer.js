@@ -170,6 +170,14 @@ function drawCannonMarks(ctx, p, marks) {
 
 function drawEnemies(ctx, p, targets) {
   targets.forEach(enemy => {
+    if (enemy.boss) {
+      // Chefe: anel externo para dar o tamanho e o peso antes de acertar o corpo.
+      ctx.strokeStyle = p['--target'];
+      ctx.lineWidth = 3;
+      ctx.globalAlpha = 0.5;
+      circle(ctx, enemy.x, enemy.y, enemy.r + 7); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     ctx.fillStyle = enemy.flash > 0 ? '#fff' : p['--target']; // pisca ao receber dano
     circle(ctx, enemy.x, enemy.y, enemy.r); ctx.fill();
     ctx.fillStyle = enemy.poisonTimeRemaining > 0 ? POISON_GREEN : TARGET_CORE; // verde = envenenado
@@ -178,12 +186,14 @@ function drawEnemies(ctx, p, targets) {
     ctx.lineWidth = 3;
     circle(ctx, enemy.x, enemy.y, enemy.r * 0.55); ctx.stroke();
 
+    // A barra do chefe é mais larga, para a vida enorme dele caber na leitura.
+    const barWidth = enemy.boss ? HEALTH_BAR_WIDTH * 2 : HEALTH_BAR_WIDTH;
     const barY = enemy.y - enemy.r - 12;
     const healthPercent = Math.max(0, enemy.hp / enemy.maxHp);
     ctx.fillStyle = p['--line'];
-    ctx.fillRect(enemy.x - HEALTH_BAR_WIDTH / 2, barY, HEALTH_BAR_WIDTH, 6);
-    ctx.fillStyle = p['--ok'];
-    ctx.fillRect(enemy.x - HEALTH_BAR_WIDTH / 2, barY, HEALTH_BAR_WIDTH * healthPercent, 6);
+    ctx.fillRect(enemy.x - barWidth / 2, barY, barWidth, enemy.boss ? 8 : 6);
+    ctx.fillStyle = enemy.boss ? p['--target'] : p['--ok'];
+    ctx.fillRect(enemy.x - barWidth / 2, barY, barWidth * healthPercent, enemy.boss ? 8 : 6);
   });
 }
 
@@ -204,7 +214,7 @@ function drawFloats(ctx, p, floats) {
   ctx.textAlign = 'center';
   floats.forEach(float => {
     ctx.globalAlpha = Math.min(1, float.t * 2);
-    ctx.fillStyle = float.poison ? POISON_GREEN : float.gold ? p['--shot'] : p['--ink'];
+    ctx.fillStyle = float.poison ? POISON_GREEN : float.boss ? p['--target'] : float.gold ? p['--shot'] : p['--ink'];
     ctx.fillText(float.txt, float.x, float.y);
   });
   ctx.globalAlpha = 1;

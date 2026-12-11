@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../js/game.js';
-import { growth, waveHpFor } from '../js/enemies.js';
+import { growth, isBossWave, liveSlotsOf, liveSlotsUsed, spawnWave, waveHpFor } from '../js/enemies.js';
 import { towerDamage, xpToNextLevel, gainXp } from '../js/progression.js';
 import { moneyPerKill, weaponCooldown, weaponDamage } from '../js/stats.js';
 import { damageMultiplier, goldMultiplier, rateMultiplier } from '../js/passives.js';
@@ -16,7 +16,7 @@ import { addGold, addTargetHealth, equipFree, levelUpTower } from '../js/dev.js'
 import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
   MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
-  WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE
+  WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS
 } from '../js/config.js';
 
 // Bônus de uma melhoria nas passivas (todas usam o mesmo valor hoje; o teste confere o número real).
@@ -176,6 +176,72 @@ test('duas cópias da mesma passiva somam o bônus', () => {
   // cópia extra no segundo espaço, como se tivesse caído de novo na loja
   assignWeaponToSlot(state, state.weaponSlots[1], { ...passive, on: false, slotLevel: 0 });
   assert.equal(damageMultiplier(state), 1 + 2 * PASSIVE.dano);
+});
+
+
+test('chefe: nasce a cada 5 ondas, com vida multiplicada e corpo maior', () => {
+  assert.equal(isBossWave(5), true);
+  assert.equal(isBossWave(10), true);
+  assert.equal(isBossWave(4), false);
+  assert.equal(isBossWave(6), false);
+
+  const game = newGame();
+  const { state } = game;
+  state.stats.wave = 5;
+  state.waveHp = waveHpFor(5);
+  state.enemySpawnQueue = [];
+  spawnWave(state);
+  // a fila tem os 15 comuns e, no fim, 1 chefe
+  const bossBatch = state.enemySpawnQueue.at(-1);
+  assert.equal(bossBatch.boss, true);
+  assert.equal(bossBatch.remaining, 1);
+  assert.equal(bossBatch.hp, Math.round(waveHpFor(5) * BOSS.hpScale));
+
+  // deixa a onda inteira nascer (15 comuns + chefe)
+  run(game, ENEMY_SPAWN_INTERVAL_SECONDS * (ENEMIES_PER_WAVE + 2));
+  const boss = state.targets.find(enemy => enemy.boss);
+  assert.ok(boss, 'o chefe deveria ter nascido');
+  assert.equal(boss.maxHp, Math.round(waveHpFor(5) * BOSS.hpScale));
+  assert.equal(boss.r, ENEMY.radius * BOSS.radiusScale);
+  assert.ok(boss.omega < ENEMY.baseOmega, 'o chefe gira mais devagar');
+  assert.equal(state.targets.filter(enemy => enemy.boss).length, 1, 'só um chefe por onda');
+});
+
+test('chefe ocupa 10 espaços de alvos vivos e paga mais', () => {
+  const game = newGame();
+  const { state } = game;
+  state.stats.wave = 5;
+  state.waveHp = waveHpFor(5);
+  state.enemySpawnQueue = [];
+  state.targets = [];
+  spawnWave(state);
+  run(game, ENEMY_SPAWN_INTERVAL_SECONDS * (ENEMIES_PER_WAVE + 2));
+
+  const boss = state.targets.find(enemy => enemy.boss);
+  assert.ok(boss, 'o chefe deveria ter nascido');
+  assert.equal(liveSlotsOf(boss), BOSS.liveTargetsSlots);
+  // 15 comuns (1 espaço cada) + 1 chefe (10 espaços)
+  assert.equal(liveSlotsUsed(state.targets), ENEMIES_PER_WAVE + BOSS.liveTargetsSlots);
+  assert.equal(state.stats.aliveTargets, ENEMIES_PER_WAVE + BOSS.liveTargetsSlots);
+
+  // matar o chefe devolve os 10 espaços e paga o prêmio multiplicado
+  const gold = state.stats.gold;
+  const others = state.targets.length - 1;
+  damageTarget(state, boss, boss.hp + 1, null);
+  assert.equal(state.targets.some(enemy => enemy.boss), false);
+  assert.equal(liveSlotsUsed(state.targets), others);
+  assert.equal(state.stats.aliveTargets, others);
+  assert.ok(state.stats.gold >= gold + moneyPerKill(state) * BOSS.rewardScale);
+});
+
+test('chefe vivo conta no limite de alvos vivos (e pode encerrar a partida)', () => {
+  const { state } = newGame();
+  // 31 alvos comuns (31 espaços) + 1 chefe (10) = 41 > MAX_LIVE_TARGETS
+  state.targets = Array.from({ length: 31 }, (_, i) => ({ id: i, boss: false, r: ENEMY.radius, hp: 1, maxHp: 1 }));
+  assert.equal(liveSlotsUsed(state.targets), 31);
+  state.targets.push({ id: 99, boss: true, r: ENEMY.radius * BOSS.radiusScale, hp: 1, maxHp: 1 });
+  assert.equal(liveSlotsUsed(state.targets), 41);
+  assert.ok(liveSlotsUsed(state.targets) > MAX_LIVE_TARGETS);
 });
 
 test('a cada 15 abates começa outra onda mesmo com inimigos vivos', () => {

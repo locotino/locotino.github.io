@@ -1,5 +1,5 @@
 import {
-  ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS, MAX_LIVE_TARGETS, ENEMY,
+  ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS, MAX_LIVE_TARGETS, ENEMY, BOSS,
   ARROW_POISON_TICK_INTERVAL_SECONDS
 } from './config.js';
 
@@ -12,29 +12,42 @@ export const growth = (wave = 1) => {
 };
 export const waveHpFor = wave => Math.round(ENEMY.baseHp * growth(wave));
 
-function spawnEnemy(state, hp) {
+// Quanto um alvo ocupa do limite de alvos vivos: o chefe vale por vários comuns.
+export const liveSlotsOf = enemy => enemy.boss ? BOSS.liveTargetsSlots : 1;
+
+// Soma dos espaços ocupados (é isso que a interface mostra em "Alvos vivos").
+export const liveSlotsUsed = targets =>
+  targets.reduce((total, enemy) => total + liveSlotsOf(enemy), 0);
+
+function spawnEnemy(state, hp, boss = false) {
   const { tower, targets } = state;
   const id = state.nextEnemyId++;
   const theta = ENEMY.spawnAngle;
+  const radius = boss ? ENEMY.radius * BOSS.radiusScale : ENEMY.radius;
   targets.push({
     id,
     x: tower.x + Math.cos(theta) * ENEMY.orbitRadius,
     y: tower.y + Math.sin(theta) * ENEMY.orbitRadius,
     theta,
-    omega: ENEMY.baseOmega + ((id + 1) % ENEMY.omegaVariants) * ENEMY.omegaStep,
+    omega: (ENEMY.baseOmega + ((id + 1) % ENEMY.omegaVariants) * ENEMY.omegaStep) *
+      (boss ? BOSS.omegaScale : 1),
     R: ENEMY.orbitRadius,
-    r: ENEMY.radius,
+    r: radius,
     maxHp: hp,
     hp,
+    boss,
     flash: 0,
     poisonPercent: 0,
     poisonTimeRemaining: 0,
     poisonTickRemaining: ARROW_POISON_TICK_INTERVAL_SECONDS
   });
-  state.stats.aliveTargets = targets.length;
-  if (targets.length > MAX_LIVE_TARGETS) state.gameOver = true;
+  state.stats.aliveTargets = liveSlotsUsed(targets);
+  if (state.stats.aliveTargets > MAX_LIVE_TARGETS) state.gameOver = true;
   state.dirty = true;
 }
+
+// Onda com chefe: múltiplo de BOSS.everyWaves (5, 10, 15...).
+export const isBossWave = wave => BOSS.everyWaves > 0 && wave % BOSS.everyWaves === 0;
 
 // Cada chamada acrescenta um grupo; a fila preserva os grupos já iniciados.
 export function spawnWave(state) {
@@ -48,6 +61,15 @@ export function spawnWave(state) {
     batch.remaining--;
   }
   if (batch.remaining > 0) state.enemySpawnQueue.push(batch);
+  // O chefe entra no fim da onda, depois dos alvos comuns.
+  if (isBossWave(state.stats.wave)) {
+    state.enemySpawnQueue.push({
+      remaining: 1,
+      hp: Math.round(batch.hp * BOSS.hpScale),
+      cooldown: ENEMY_SPAWN_INTERVAL_SECONDS,
+      boss: true
+    });
+  }
 }
 
 export function updateEnemySpawns(state, dt) {
@@ -61,7 +83,7 @@ export function updateEnemySpawns(state, dt) {
     }
 
     elapsed = Math.max(0, elapsed - batch.cooldown);
-    spawnEnemy(state, batch.hp);
+    spawnEnemy(state, batch.hp, Boolean(batch.boss));
     batch.remaining--;
     if (state.gameOver) return;
     if (batch.remaining === 0) {

@@ -31,7 +31,7 @@ def load_config(path=ROOT / "js" / "config.js"):
     values = {}
     for name in ("WEAPONS", "WEAPON_SLOT_COUNT", "WEAPON_SLOT_PRICE", "STARTING_MONEY",
                  "INITIAL_STATS", "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "ENEMY",
-                 "MONEY_PER_KILL", "PASSIVE", "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL"):
+                 "MONEY_PER_KILL", "PASSIVE", "BOSS", "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL"):
         m = re.search(rf"export\s+const\s+{name}\s*=\s*", clean)
         if not m:
             raise SystemExit(f"{name} não encontrado em {path}")

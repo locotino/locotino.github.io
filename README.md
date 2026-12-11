@@ -78,6 +78,23 @@ python tools/balance_sim.py                        # DPS, tempo para matar e cus
 python tools/balance_sim.py --sim --segundos 1200  # partida simulada (torre automática)
 ```
 
+## Chefe (BOSS)
+
+A cada **5 ondas** (5, 10, 15...) nasce um alvo especial, depois dos comuns:
+
+| | comum | chefe |
+|---|---|---|
+| Vida | vida da onda | **×12** |
+| Corpo | raio 20 | **×2,2** (44) |
+| Velocidade | base | **×0,5** |
+| Ouro ao morrer | 15 (× passivas) | **×8** |
+| XP | 15 | **×5** |
+| Espaços de alvos vivos | 1 | **10** |
+
+"Alvos vivos" no HUD passou a contar **espaços**: o chefe ocupa 10 dos 40. Por isso uma onda
+com chefe pode encerrar a partida se houver 31 comuns vivos junto com ele. Tudo fica em `BOSS`
+no `js/config.js`; `isBossWave` e `liveSlotsUsed` estão em `js/enemies.js`.
+
 ## Armas passivas
 
 Além das armas que atiram, existem três **passivas**: não têm cano, não miram e não causam dano.

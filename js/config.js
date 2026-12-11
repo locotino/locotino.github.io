@@ -74,7 +74,8 @@ export const TOWER_XP = Object.freeze({
 // ---------- Ondas e inimigos ----------
 export const ENEMIES_PER_WAVE = 15;      // inimigos criados em cada onda
 export const ENEMY_SPAWN_INTERVAL_SECONDS = 0.5; // intervalo entre aparições
-export const MAX_LIVE_TARGETS = 40;      // a partida termina quando os alvos vivos passam disso
+// A partida termina quando a soma dos "espaços" dos alvos vivos passa disso (ver BOSS abaixo).
+export const MAX_LIVE_TARGETS = 40;
 export const WAVE_DURATION_SECONDS = 40; // tempo máximo de cada onda
 export const MONEY_PER_KILL = 15;        // dinheiro por alvo destruído
 
@@ -92,6 +93,19 @@ export const ENEMY = Object.freeze({
   baseOmega: 0.9,     // velocidade angular (rad/s)
   omegaStep: 0.05,    // cada inimigo varia a velocidade em múltiplos deste passo...
   omegaVariants: 3    // ...entre 0 e (omegaVariants - 1) passos
+});
+
+// ---------- Chefe (BOSS) ----------
+// A cada BOSS.everyWaves ondas nasce um alvo especial: vida multiplicada, corpo maior e mais
+// lento, prêmio maior e ocupa BOSS.liveTargetsSlots espaços de alvos vivos (um comum ocupa 1).
+export const BOSS = Object.freeze({
+  everyWaves: 5,          // onda 5, 10, 15... tem chefe
+  hpScale: 12,            // vida = vida da onda × este valor
+  radiusScale: 2.2,       // corpo maior (facilita acertar)
+  omegaScale: 0.5,        // gira mais devagar
+  rewardScale: 8,         // ouro pago ao derrotar = prêmio normal × este valor
+  xpScale: 5,             // XP ao derrotar
+  liveTargetsSlots: 10    // ocupa 10 espaços em MAX_LIVE_TARGETS
 });
 
 // ---------- Loja de armas ----------

@@ -1,8 +1,9 @@
 // Dano, mortes e recompensas.
-import { ENEMIES_PER_WAVE, TOWER_XP } from './config.js';
+import { BOSS, ENEMIES_PER_WAVE, TOWER_XP } from './config.js';
 import { moneyPerKill } from './stats.js';
 import { gainXp } from './progression.js';
 import { advanceWave, WAVE_END } from './waves.js';
+import { liveSlotsUsed } from './enemies.js';
 
 export function damageTarget(state, enemy, rawDamage, sourceWeapon, isPoison = false) {
   if (!state.targets.includes(enemy)) return; // já morreu neste quadro: evita pagar duas vezes
@@ -22,15 +23,19 @@ export function damageTarget(state, enemy, rawDamage, sourceWeapon, isPoison = f
 
 function killTarget(state, enemy) {
   const { stats, targets, floats } = state;
-  const reward = moneyPerKill(state);
+  // O chefe paga (e dá XP) bem mais, mas conta como um abate só para a próxima onda.
+  const reward = Math.round(moneyPerKill(state) * (enemy.boss ? BOSS.rewardScale : 1));
   stats.kills++;
   stats.killsTowardNextWave++;
   stats.gold += reward;
-  gainXp(state, TOWER_XP.perKill);
-  floats.push({ x: enemy.x, y: enemy.y - enemy.r - 16, t: 1, txt: `+R$ ${reward}`, gold: true });
+  gainXp(state, TOWER_XP.perKill * (enemy.boss ? BOSS.xpScale : 1));
+  floats.push({
+    x: enemy.x, y: enemy.y - enemy.r - 16, t: enemy.boss ? 2 : 1,
+    txt: enemy.boss ? `CHEFE! +R$ ${reward}` : `+R$ ${reward}`, gold: true
+  });
 
   targets.splice(targets.indexOf(enemy), 1);
-  stats.aliveTargets = targets.length;
+  stats.aliveTargets = liveSlotsUsed(targets);
 
   // Armas que miravam este alvo precisam escolher outro.
   for (const weapon of state.weapons) {
