@@ -22,7 +22,7 @@
 export const WEAPONS = [
   { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 180, damagePerLevel: 0.245, rate: 0.9,  ratePerLevel: 0.08, speed: 520,  r: 5,  len: 42, w: 8 },
   { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 65, damagePerLevel: 0.125,    rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
-  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 400, damagePerLevel: 0.525,  rate: 0.3,  ratePerLevel: 0.03, speed: 300,  r: 10, len: 36, w: 20 },
+  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 400, damagePerLevel: 0.525,  rate: 0.3,  ratePerLevel: 0.03, speed: 500,  r: 10, len: 36, w: 20 },
   { id: 'raio',   nome: 'Raio',         desc: 'Magia quase instantânea',          damagePercent: 320, damagePerLevel: 0.325,  rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 4,  len: 30, w: 10 },
   { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 115, damagePerLevel: 0.325, rate: 0.7, ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
   { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 165, damagePerLevel: 0.285, rate: 0.5, ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
