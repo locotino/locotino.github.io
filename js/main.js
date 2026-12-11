@@ -4,7 +4,8 @@ import { createGameUI } from './ui.js';
 import { createRenderer } from './renderer.js';
 import { setupDevTools } from './dev.js';
 
-const MAX_FRAME_SECONDS = 0.05; // evita saltos grandes se a aba ficar em segundo plano
+const SIMULATION_STEP_SECONDS = 1 / 60;
+const SIMULATION_INTERVAL_MS = 1000 / 60;
 
 const canvas = document.getElementById('c');
 const game = createGame({ width: canvas.width, height: canvas.height });
@@ -17,12 +18,26 @@ document.getElementById('newGame').addEventListener('click', () => {
   game.reset();
 });
 
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(MAX_FRAME_SECONDS, (now - last) / 1000);
-  last = now;
+let lastSimulationTime = performance.now();
+let simulationAccumulator = 0;
+function updateSimulation() {
+  const now = performance.now();
+  simulationAccumulator += (now - lastSimulationTime) / 1000;
+  lastSimulationTime = now;
 
-  game.update(dt);
+  while (simulationAccumulator >= SIMULATION_STEP_SECONDS && !game.state.gameOver) {
+    game.update(SIMULATION_STEP_SECONDS);
+    simulationAccumulator -= SIMULATION_STEP_SECONDS;
+  }
+  if (game.state.gameOver) simulationAccumulator = 0;
+}
+
+setInterval(updateSimulation, SIMULATION_INTERVAL_MS);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) updateSimulation();
+});
+
+function frame() {
   if (game.state.dirty) { // só redesenha a interface quando algo importante mudou
     ui.refresh();
     if (devTools) devTools.refresh();

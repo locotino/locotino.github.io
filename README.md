@@ -45,6 +45,8 @@ tests/            testes automáticos (rodam no Node, sem navegador)
 
 Regra de ouro: **`game.js` e os módulos de lógica não conhecem o DOM**; `ui.js` e `renderer.js` só **leem** `game.state`. Quando algo importante muda, a lógica marca `state.dirty = true` e o `main.js` manda a interface se atualizar.
 
+Quando a aba fica oculta, a simulação continua em um temporizador independente da renderização. O navegador ou o sistema operacional ainda pode suspender páginas em segundo plano; nesse caso, o jogo recupera o tempo decorrido quando a aba volta a ficar ativa.
+
 ## Fórmula de dano
 
 ```
