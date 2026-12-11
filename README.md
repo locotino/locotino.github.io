@@ -78,6 +78,33 @@ python tools/balance_sim.py                        # DPS, tempo para matar e cus
 python tools/balance_sim.py --sim --segundos 1200  # partida simulada (torre automática)
 ```
 
+## Layout da tela
+
+A arena é um canvas de **960 × 520** (antes 800 × 450) e os **8 espaços de arma ficam em uma linha
+só embaixo dela** (`repeat(8, minmax(0,1fr))` no `style.css`), com cartões mais estreitos. A órbita
+dos alvos acompanha o canvas maior (`orbitRadius: 205` em `js/config.js`) e ainda sobra folga para
+o corpo do chefe. Em telas estreitas a linha cai para 4 colunas (até 900 px) e 2 colunas (até 600 px).
+
+## Prêmio por onda vencida
+
+**Limpar a onda antes do tempo acabar paga R$ 200** (`WAVE_CLEAR_REWARD` no `js/config.js`).
+Só a vitória paga: onda que termina por tempo esgotado ou por limite de abates não dá prêmio.
+O valor aparece no aviso flutuante ("Onda N vencida! +R$ 200") e o total de ondas vencidas
+fica em `stats.wavesCleared`. O simulador (`tools/balance_sim.py`) também paga o prêmio.
+
+## Trocas de arma
+
+Cada partida começa com **3 trocas** (`WEAPON_REROLLS` no `js/config.js`). Com uma arma equipada,
+o cartão mostra o botão **"🔄 Trocar arma (3/3)"** (aparece no hover, como o resto dos detalhes):
+
+- gasta uma troca, **não custa ouro**, e não mexe no nível da torre;
+- o sorteio é entre **todas as armas ainda não equipadas, inclusive a que está saindo**, então
+  pode cair a mesma arma de novo — e aí ela volta no nível 0;
+- a arma que sai volta ao sorteio e pode aparecer em outro espaço depois;
+- sem trocas sobrando o botão desaparece, e o HUD mostra `Trocas de arma: N/3`.
+
+A lógica é `rerollWeaponSlot` em `js/shop.js`; o estado (`weaponRerolls`) zera em cada novo jogo.
+
 ## Som
 
 O efeito de morte de alvo está em `assets/audio/morte-alvo.m4a` (gravação do próprio autor,

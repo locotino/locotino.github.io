@@ -68,7 +68,7 @@ def load_config(path=CONFIG):
     cfg = {}
     for name in ["WEAPONS", "WEAPON_SLOT_COUNT", "WEAPON_SLOT_PRICE", "STARTING_MONEY", "INITIAL_STATS",
                  "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "ENEMY_SPAWN_INTERVAL_SECONDS",
-                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY", "BOSS",
+                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY", "BOSS", "WAVE_CLEAR_REWARD",
                  "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL",
                  "FIRE_REPEAT_HIT_DAMAGE_BASE", "FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL",
                  "ARROW_POISON_BASE_MAX_HP_PERCENT", "ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL",
@@ -201,6 +201,11 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
                         "poison": 0.0})
         next_id += 1
 
+    def pay_clear_reward():
+        """Venceu a onda (limpou tudo antes do tempo): prêmio fixo, como em waves.js."""
+        nonlocal gold
+        gold += cfg["WAVE_CLEAR_REWARD"]
+
     def boss_wave(w):
         every = cfg["BOSS"]["everyWaves"]
         return every > 0 and w % every == 0
@@ -332,6 +337,7 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
                     kills_toward -= cfg["ENEMIES_PER_WAVE"]
                     new_wave()
         if not targets and not queue:
+            pay_clear_reward()   # onda vencida
             new_wave()
         spend()
         if abs(t - round(t)) < dt / 2:

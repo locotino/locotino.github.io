@@ -6,9 +6,10 @@ import { growth, isBossWave, liveSlotsOf, liveSlotsUsed, spawnWave, waveHpFor } 
 import { towerDamage, xpToNextLevel, gainXp } from '../js/progression.js';
 import { moneyPerKill, weaponCooldown, weaponDamage } from '../js/stats.js';
 import { damageMultiplier, goldMultiplier, rateMultiplier } from '../js/passives.js';
-import { assignWeaponToSlot, upgradeWeaponSlot, buyWeaponSlot } from '../js/shop.js';
+import { assignWeaponToSlot, upgradeWeaponSlot, buyWeaponSlot, rerollWeaponSlot } from '../js/shop.js';
 import { updateShots } from '../js/projectiles.js';
 import { updateWeapons } from '../js/weapons.js';
+import { advanceWave, WAVE_END } from '../js/waves.js';
 import { aimAngle } from '../js/targeting.js';
 import { advanceWave, WAVE_END } from '../js/waves.js';
 import { damageTarget } from '../js/combat.js';
@@ -16,13 +17,14 @@ import { addGold, addTargetHealth, equipFree, levelUpTower } from '../js/dev.js'
 import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
   MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
-  WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS
+  WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS, WEAPON_REROLLS,
+  WAVE_CLEAR_REWARD
 } from '../js/config.js';
 
 // Bônus de uma melhoria nas passivas (todas usam o mesmo valor hoje; o teste confere o número real).
 const PASSIVE_PER_LEVEL = WEAPONS.find(weapon => weapon.passive).passivePerLevel;
 
-const SIZE = { width: 800, height: 450 };
+const SIZE = { width: 960, height: 520 };
 const newGame = () => createGame(SIZE);
 const run = (game, seconds, dt = 1 / 60) => { for (let t = 0; t < seconds; t += dt) game.update(dt); };
 
@@ -266,6 +268,119 @@ test('novo jogo começa com a fila de sons vazia', () => {
   game.state.sounds.push('morteAlvo');
   game.reset();
   assert.deepEqual(game.state.sounds, []);
+});
+
+test('trocas de arma: 3 por partida, sem custo, e a nova pode ser a mesma', () => {
+  const game = newGame();
+  const { state } = game;
+  assert.equal(state.weaponRerolls, WEAPON_REROLLS, 'a partida começa com as trocas cheias');
+
+  // equipa uma arma qualquer no primeiro espaço
+  const weapon = state.weapons[0];
+  assignWeaponToSlot(state, state.weaponSlots[0], weapon);
+  const gold = state.stats.gold;
+
+  // troca: gasta uma troca, não gasta ouro, e o espaço continua com uma arma ligada
+  assert.equal(rerollWeaponSlot(state, 0), true);
+  assert.equal(state.weaponRerolls, WEAPON_REROLLS - 1);
+  assert.equal(state.stats.gold, gold, 'trocar não custa dinheiro');
+  assert.ok(state.weaponSlots[0].weapon, 'o espaço não pode ficar vazio');
+  assert.equal(state.weaponSlots[0].weapon.on, true);
+  assert.equal(state.weapons.filter(w => w.on).length, 1, 'só uma arma equipada');
+
+  // a arma que saiu volta ao sorteio, no nível 0
+  const voltou = state.weapons.filter(w => !w.on).map(w => w.id);
+  assert.ok(voltou.length >= 1);
+
+  // a mesma arma pode cair de novo: força o sorteio devolvendo só ela
+  state.weaponSlots[0].weapon.slotLevel = 5;
+  state.weaponSlots[0].level = 5;
+  const antes = state.weaponSlots[0].weapon.id;
+  // coloca todas as outras como "já equipadas" em espaços reservados para sobrar só ela
+  const reservados = state.weaponSlots.slice(1);
+  const outras = state.weapons.filter(w => w.id !== antes);
+  outras.forEach((w, i) => { w.on = true; reservados[i].weapon = w; });
+  assert.equal(rerollWeaponSlot(state, 0), true);
+  assert.equal(state.weaponSlots[0].weapon.id, antes, 'sorteio com só uma opção devolve a mesma arma');
+  assert.equal(state.weaponSlots[0].level, 0, 'a arma que volta recomeça no nível 0');
+  assert.equal(state.weaponRerolls, WEAPON_REROLLS - 2);
+});
+
+test('trocas acabam e nada acontece sem arma no espaço', () => {
+  const game = newGame();
+  const { state } = game;
+  assert.equal(rerollWeaponSlot(state, 0), false, 'espaço vazio não troca');
+  assert.equal(state.weaponRerolls, WEAPON_REROLLS, 'tentativa inválida não gasta troca');
+
+  assignWeaponToSlot(state, state.weaponSlots[0], state.weapons[0]);
+  while (state.weaponRerolls > 0) assert.equal(rerollWeaponSlot(state, 0), true);
+  assert.equal(state.weaponRerolls, 0);
+  const antes = state.weaponSlots[0].weapon.id;
+  assert.equal(rerollWeaponSlot(state, 0), false, 'sem trocas, não roda de novo');
+  assert.equal(state.weaponSlots[0].weapon.id, antes, 'a arma fica onde está');
+
+  // novo jogo devolve as trocas
+  game.reset();
+  assert.equal(game.state.weaponRerolls, WEAPON_REROLLS);
+  assert.ok(game.state.weaponSlots.every(slot => slot.weapon === null), 'os espaços voltam vazios');
+});
+
+test('os alvos orbitam dentro da arena (não encostam na borda)', () => {
+  const game = newGame();
+  run(game, ENEMY_SPAWN_INTERVAL_SECONDS * 4);
+  const { width, height, tower, targets } = game.state;
+  assert.ok(targets.length > 0);
+  for (const enemy of targets) {
+    assert.ok(enemy.x - enemy.r >= 0 && enemy.x + enemy.r <= width, `alvo fora na horizontal: ${enemy.x}`);
+    assert.ok(enemy.y - enemy.r >= 0 && enemy.y + enemy.r <= height, `alvo fora na vertical: ${enemy.y}`);
+  }
+  // a órbita tem folga para o corpo do chefe, que é bem maior
+  const folga = Math.min(width, height) / 2 - ENEMY.orbitRadius;
+  assert.ok(folga > ENEMY.radius * BOSS.radiusScale, 'o chefe não pode sair da arena');
+  assert.equal(tower.x, width / 2);
+});
+
+test('vencer a onda (limpar antes do tempo) paga 200 de ouro', () => {
+  const game = newGame();
+  const { state } = game;
+  const gold = state.stats.gold;
+  const wave = state.stats.wave;
+  advanceWave(state, WAVE_END.CLEARED);
+  assert.equal(state.stats.gold, gold + WAVE_CLEAR_REWARD, 'a onda vencida paga o prêmio');
+  assert.equal(state.stats.wavesCleared, 1);
+  assert.equal(state.stats.wave, wave + 1, 'e já começa a próxima');
+});
+
+test('onda que acaba por tempo ou por limite de abates NÃO paga o prêmio', () => {
+  const game = newGame();
+  const { state } = game;
+  let gold = state.stats.gold;
+  advanceWave(state, WAVE_END.TIMEOUT);
+  assert.equal(state.stats.gold, gold, 'tempo esgotado não é vitória');
+  gold = state.stats.gold;
+  advanceWave(state, WAVE_END.KILL_LIMIT);
+  assert.equal(state.stats.gold, gold, 'limite de abates não é vitória');
+  assert.equal(state.stats.wavesCleared, 0);
+});
+
+test('matar o último alvo da onda paga o prêmio de verdade', () => {
+  const game = newGame();
+  const { state } = game;
+  // deixa a onda 1 nascer inteira e mata tudo antes do tempo
+  run(game, ENEMY_SPAWN_INTERVAL_SECONDS * (ENEMIES_PER_WAVE + 1));
+  state.enemySpawnQueue = [];
+  const goldBefore = state.stats.gold;
+  const kills = state.stats.kills;
+  while (state.targets.length) {
+    const alvo = state.targets[0];
+    damageTarget(state, alvo, alvo.hp + 1, null);
+  }
+  // ouro = prêmio por abate de cada alvo + 200 da onda vencida
+  const abatidos = state.stats.kills - kills;
+  assert.ok(abatidos > 0);
+  assert.ok(state.stats.gold >= goldBefore + abatidos * 15 + WAVE_CLEAR_REWARD,
+    `esperava pelo menos ${goldBefore + abatidos * 15 + WAVE_CLEAR_REWARD}, veio ${state.stats.gold}`);
+  assert.equal(state.stats.wave, 2, 'a próxima onda começou');
 });
 
 test('a cada 15 abates começa outra onda mesmo com inimigos vivos', () => {

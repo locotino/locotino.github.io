@@ -27,7 +27,7 @@ globalThis.location = { search: '?dev', hostname: 'exemplo.github.io' };
 
 const calls = [];
 const ctx = new Proxy({}, { get: (_, name) => (...args) => { calls.push(name); }, set: () => true });
-const canvas = { getContext: () => ctx, width: 800, height: 450 };
+const canvas = { getContext: () => ctx, width: 960, height: 520 };
 
 const { createGame } = await import('../js/game.js');
 const { createGameUI } = await import('../js/ui.js');
@@ -36,7 +36,7 @@ const { setupDevTools } = await import('../js/dev.js');
 const { WEAPONS, STARTING_MONEY } = await import('../js/config.js');
 
 test('interface, desenho e painel dev funcionam em uma partida completa', () => {
-  const game = createGame({ width: 800, height: 450 });
+  const game = createGame({ width: 960, height: 520 });
   const ui = createGameUI(game);
   const renderer = createRenderer(canvas);
   const dev = setupDevTools(game);
@@ -62,8 +62,8 @@ test('interface, desenho e painel dev funcionam em uma partida completa', () => 
   assert.ok(passiveSlot >= 0);
   // a interface do teste roda em modo dev: os detalhes aparecem no cartão
   const passiveCard = elements.get('weapons').children[passiveSlot];
-  assert.equal(passiveCard.children[3].hidden, false, 'modo dev mostra os detalhes');
-  assert.match(passiveCard.children[3].children[1].textContent, /Apoio: \+\d+%/);
+  assert.equal(passiveCard.children[4].hidden, false, 'modo dev mostra os detalhes');
+  assert.match(passiveCard.children[4].children[1].textContent, /Apoio: \+\d+%/);
 
   for (let t = 0; t < 40; t += 1 / 60) {
     game.update(1 / 60);
@@ -97,7 +97,7 @@ test('interface, desenho e painel dev funcionam em uma partida completa', () => 
 
 // Versão do jogador: sem os números de apoio, só nome, nível, DPS e o botão.
 test('interface limpa (sem modo dev) esconde os detalhes de cada arma', () => {
-  const game = createGame({ width: 800, height: 450 });
+  const game = createGame({ width: 960, height: 520 });
   const ui = createGameUI(game, { details: false });
   game.state.stats.gold = 1e6;
   const weapon = game.state.weapons.find(w => !w.passive);
@@ -127,9 +127,48 @@ test('interface limpa (sem modo dev) esconde os detalhes de cada arma', () => {
   assert.doesNotMatch(elements.get('stat').textContent, /Vida do alvo/);
 });
 
+
+// Trocas: o botão dentro do cartão roda a arma sem melhorar e sem fechar o cartão.
+test('botão de troca roda a arma e não melhora', () => {
+  const game = createGame({ width: 960, height: 520 });
+  const ui = createGameUI(game, { details: false });
+  game.state.stats.gold = 1e6;
+  ui.refresh();
+  const card = elements.get('weapons').children[0];
+  card.click(); // compra
+  const weapon = game.state.weaponSlots[0].weapon;
+  assert.ok(weapon);
+  const reroll = card.children[3];
+  assert.equal(reroll.hidden, false, 'com arma e trocas sobrando o botão aparece');
+  assert.match(reroll.textContent, /Trocar arma \(3\/3\)/);
+
+  const levelBefore = game.state.weaponSlots[0].level;
+  const trocasBefore = game.state.weaponRerolls;
+  reroll.click();
+  assert.equal(game.state.weaponRerolls, trocasBefore - 1, 'o clique gasta uma troca');
+  assert.equal(game.state.weaponSlots[0].level, levelBefore, 'trocar não pode melhorar a arma');
+  assert.ok(game.state.weaponSlots[0].weapon, 'o espaço continua com arma');
+
+  // sem trocas sobrando, o botão some e o cartão não reserva o espaço dele
+  game.state.weaponRerolls = 0;
+  ui.refresh();
+  assert.equal(card.children[3].hidden, true, 'esgotadas as trocas, o botão some');
+  assert.equal(card.classList.contains('no-rerolls'), true);
+  assert.doesNotMatch(elements.get('stat').textContent, /Trocas de arma/,
+    'sem trocas o HUD não fala mais de trocas');
+
+  // novo jogo devolve o botão
+  game.reset();
+  game.state.stats.gold = 1e6;
+  ui.refresh();
+  elements.get('weapons').children[0].click();
+  assert.equal(card.children[3].hidden, false, 'novo jogo traz as trocas de volta');
+  assert.equal(card.classList.contains('no-rerolls'), false);
+});
+
 // Sem botão: o cartão inteiro compra o espaço vazio e melhora a arma; a cor avisa quando dá.
 test('clique no cartão compra, melhora e a cor acompanha o dinheiro', () => {
-  const game = createGame({ width: 800, height: 450 });
+  const game = createGame({ width: 960, height: 520 });
   const ui = createGameUI(game, { details: false });
   game.state.stats.gold = 0;
   ui.refresh();
@@ -149,7 +188,7 @@ test('clique no cartão compra, melhora e a cor acompanha o dinheiro', () => {
   assert.equal(cards[0].classList.contains('ready'), true, 'com dinheiro o cartão avisa');
   cards[0].click();
   assert.ok(game.state.weaponSlots[0].weapon, 'deveria ter comprado');
-  assert.equal(cards[0].children[3].hidden, true, 'com arma, os detalhes fecham até o hover');
+  assert.equal(cards[0].children[4].hidden, true, 'com arma, os detalhes fecham até o hover');
 
   // melhorar: o clique sobe o nível e a dica mostra o preço novo
   assert.equal(game.state.weaponSlots[0].level, 0);

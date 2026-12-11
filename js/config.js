@@ -47,6 +47,12 @@ export const PASSIVE = Object.freeze({
 // São 11 armas no total, mas só 8 espaços: cada partida sorteia um subconjunto.
 export const WEAPON_SLOT_COUNT = 8;
 export const WEAPON_SLOT_PRICE = 1500;
+// Ouro pago ao VENCER a onda (limpar todos os alvos antes do tempo acabar). Onda que
+// termina por tempo esgotado ou por limite de abates não paga: só a vitória paga.
+export const WAVE_CLEAR_REWARD = 200;
+// O jogador tem WEAPON_REROLLS trocas grátis por partida: roda de novo uma arma que não gostou.
+// A nova pode ser a mesma (o sorteio é entre TODAS as armas, inclusive a que está saindo).
+export const WEAPON_REROLLS = 3;
 
 // ---------- Jogador ----------
 export const STARTING_MONEY = WEAPON_SLOT_COUNT * WEAPON_SLOT_PRICE;
@@ -84,7 +90,7 @@ export const MONEY_PER_KILL = 15;        // dinheiro por alvo destruído
 // composta leve (2%) garante que a vida nunca fica para trás do dano, que cresce com o nível.
 // Com os valores abaixo a partida fica apertada por volta da onda 300 (antes travava na ~150).
 export const ENEMY = Object.freeze({
-  orbitRadius: 170,   // distância à torre
+  orbitRadius: 205,   // distância à torre (acompanha o canvas maior em index.html)
   spawnAngle: -Math.PI / 2, // todos surgem inicialmente na mesma posição
   radius: 20,
   baseHp: 400,          // vida na onda 1

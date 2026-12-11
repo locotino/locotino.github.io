@@ -1,7 +1,7 @@
 // Estado da partida. Tudo que muda durante o jogo vive aqui — nenhum módulo
 // guarda estado próprio, e o config.js nunca é alterado.
 import {
-  WEAPONS, INITIAL_STATS, ENEMY, WEAPON_SLOT_COUNT, WAVE_DURATION_SECONDS
+  WEAPONS, INITIAL_STATS, ENEMY, WEAPON_SLOT_COUNT, WEAPON_REROLLS, WAVE_DURATION_SECONDS
 } from './config.js';
 
 // Cada arma da partida = configuração (imutável) + campos de execução.
@@ -31,12 +31,14 @@ export function createState({ width, height }) {
       xp: 0,             // experiência dentro do nível atual
       kills: 0,
       killsTowardNextWave: 0,
+      wavesCleared: 0,   // ondas vencidas (limpas antes do tempo) — cada uma paga WAVE_CLEAR_REWARD
       wave: 1,
       aliveTargets: 0,
       waveTimeRemaining: WAVE_DURATION_SECONDS
     },
     weapons: WEAPONS.map(createWeaponState),
     weaponSlots: Array.from({ length: WEAPON_SLOT_COUNT }, () => ({ weapon: null, level: 0 })),
+    weaponRerolls: WEAPON_REROLLS, // trocas de arma que ainda restam nesta partida
     targets: [],
     enemySpawnQueue: [],
     shots: [],

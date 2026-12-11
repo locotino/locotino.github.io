@@ -29,7 +29,8 @@
 /* ---------- Base ---------- */
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.4 "Trebuchet MS","Segoe UI",system-ui,sans-serif;min-height:100%}
-main{max-width:860px;margin:0 auto;padding:16px}
+/* A largura do main acomoda o canvas e os 8 espaços de arma em UMA linha embaixo dele. */
+main{max-width:1000px;margin:0 auto;padding:16px}
 h1{font:700 1.4rem/1.2 Georgia,"Times New Roman",serif;margin:0}
 canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:10px;background:var(--ground);touch-action:manipulation}
 p.hint{color:var(--muted);font-size:.9rem;margin:10px 0 0}
@@ -57,7 +58,14 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
    especial ficam em .weapon-details e só aparecem no hover (ou no toque, no celular). No modo DEV
    o ui.js deixa os detalhes sempre visíveis. Não existe botão: o cartão inteiro é o alvo do
    clique (compra ou melhora), e .ready é a cor que avisa que já dá para clicar. */
-.weapons{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+/* Uma linha só, logo abaixo do canvas: 8 colunas iguais que cabem na largura da arena.
+   minmax(0,1fr) impede que o texto force a coluna a crescer e quebre a linha. */
+.weapons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-top:10px;align-items:start}
+/* Cartões da linha única: texto enxuto para caber em ~110px de largura. */
+.weapon b{font-size:.82rem;line-height:1.2;overflow-wrap:anywhere}
+.weapon span{font-size:.78rem}
+.weapon .slot-hint{font-size:.78rem}
+.weapon .weapon-damage{font-size:.76rem}
 .weapon{padding:8px 10px;border:1px solid var(--ok);border-radius:8px;background:var(--panel);position:relative}
 .weapon b,.weapon span{display:block}           /* cada informação em sua própria linha */
 .weapon b{font-size:.95rem;line-height:1.25}
@@ -69,6 +77,22 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 .weapon .weapon-details span{font-size:.82rem;line-height:1.3}
 /* Texto de ação no lugar do botão: o cartão inteiro é clicável. */
 .weapon .slot-hint{margin-top:6px;font-size:.85rem;font-weight:700;text-align:center;color:var(--muted)}
+/* Botão de troca: pequeno, dentro do cartão, e claramente separado do clique de melhorar. */
+.weapon .slot-reroll{
+  display:block;width:100%;margin-top:6px;padding:4px 6px;font:inherit;font-size:.78rem;font-weight:700;
+  color:var(--ink);background:transparent;border:1px dashed var(--line);border-radius:6px;cursor:pointer;
+  transition:border-color .15s,background .15s;
+}
+.weapon .slot-reroll:hover{border-color:var(--shot);color:var(--shot)}
+.weapon .slot-reroll:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+/* No cartão compacto o botão de troca fica escondido junto com os detalhes (só no hover/toque). */
+@media (hover:hover){
+  .weapon .slot-reroll{display:none}
+  .weapon:hover .slot-reroll,.weapon:focus-within .slot-reroll{display:block}
+}
+@media (hover:none){
+  .weapon:not(:active) .slot-reroll{display:none}
+}
 .weapon{cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s}
 .weapon.locked{cursor:pointer}
 /* Cor de sinal: quando dá para comprar/melhorar, o cartão fica destacado (verde) e pulsando de leve. */
@@ -130,6 +154,13 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 .dev-panel p{margin:0;color:var(--muted)}
 
 /* ---------- Responsivo: o conteúdo desloca para não ficar sob o menu ---------- */
+/* Sem espaço para 8 colunas legíveis: cai para 4 e depois 2 por linha. */
+@media (max-width:900px){
+  .weapons{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-width:600px){
+  .weapons{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media (min-width:601px) and (max-width:1240px){
   main{margin-left:190px}
 }

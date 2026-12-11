@@ -1,7 +1,7 @@
 // Interface HTML (HUD e loja). Cria os elementos UMA vez e só atualiza textos/estados,
 // em vez de recriar tudo a cada morte (o que podia perder cliques em botões).
 import {
-  BOSS, ENEMY, MAX_LIVE_TARGETS, PASSIVE, WEAPON_SLOT_PRICE, WEAPON_SLOT_UPGRADE_MAX_LEVEL,
+  BOSS, ENEMY, MAX_LIVE_TARGETS, PASSIVE, WEAPON_REROLLS, WEAPON_SLOT_PRICE, WEAPON_SLOT_UPGRADE_MAX_LEVEL,
   FIRE_REPEAT_HIT_DAMAGE_BASE, FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL,
   ARROW_POISON_BASE_MAX_HP_PERCENT, ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL,
   ARROW_POISON_DURATION_SECONDS, ARROW_POISON_TICK_INTERVAL_SECONDS
@@ -53,6 +53,10 @@ export function createGameUI(game, { details = false } = {}) {
     const bonus = document.createElement('span');
     const special = document.createElement('span');
     const hint = document.createElement('span');
+    // Botão de troca: fica dentro do cartão, mas o clique dele NÃO pode melhorar a arma.
+    const reroll = document.createElement('button');
+    reroll.type = 'button';
+    reroll.className = 'slot-reroll';
     details.className = 'weapon-details';
     details.hidden = true; // só abre no hover, no toque ou no modo DEV
     special.className = 'weapon-special-stat';
@@ -64,6 +68,10 @@ export function createGameUI(game, { details = false } = {}) {
       if (slot.weapon) game.actions.upgradeWeaponSlot(index);
       else game.actions.buyWeaponSlot(index);
     });
+    reroll.addEventListener('click', event => {
+      event.stopPropagation(); // trocar não é melhorar
+      game.actions.rerollWeaponSlot(index);
+    });
     // Acessibilidade: o cartão é acionável, então responde a Enter/Espaço como um botão.
     root.tabIndex = 0;
     root.setAttribute('role', 'button');
@@ -73,9 +81,9 @@ export function createGameUI(game, { details = false } = {}) {
       root.click();
     });
     details.append(desc, bonus, special);
-    root.append(title, dps, hint, details);
+    root.append(title, dps, hint, reroll, details);
     weaponsElement.appendChild(root);
-    return { root, title, dps, hint, details, desc, bonus, special };
+    return { root, title, dps, hint, reroll, details, desc, bonus, special };
   }
 
   const slotViews = game.state.weaponSlots.map((_, index) => createSlotView(index));
@@ -97,6 +105,20 @@ export function createGameUI(game, { details = false } = {}) {
     // Espaço vazio é a exceção: o botão de COMPRAR é o cartão inteiro, então fica sempre visível
     // (esconder os detalhes escondia o botão e a loja ficava sem como comprar).
     view.details.hidden = Boolean(weapon) && !details;
+
+    // Trocas da partida: o botão só existe quando há arma para trocar e sobra troca.
+    // Acabaram as trocas -> o botão desaparece de vez (espaço vazio também não mostra).
+    const rerollsLeft = game.state.weaponRerolls;
+    const canReroll = Boolean(weapon) && rerollsLeft > 0;
+    view.reroll.hidden = !canReroll;
+    // Com as trocas esgotadas, o cartão não deixa espaço reservado para o botão.
+    view.root.classList.toggle('no-rerolls', rerollsLeft <= 0);
+    if (canReroll) {
+      setText(view.reroll, `🔄 Trocar arma (${rerollsLeft}/${WEAPON_REROLLS})`);
+      view.reroll.title = `Roda outra arma no lugar desta. Restam ${rerollsLeft} de ${WEAPON_REROLLS} trocas nesta partida.`;
+      view.reroll.setAttribute('aria-label',
+        `Trocar ${weapon.nome} por outra arma. Restam ${rerollsLeft} de ${WEAPON_REROLLS} trocas.`);
+    }
 
     if (!weapon) {
       setText(view.title, 'Espaço vazio');
@@ -155,6 +177,9 @@ export function createGameUI(game, { details = false } = {}) {
     setText(statElement,
       `Onda: ${stats.wave} · Tempo: ${formatWaveTime(stats.waveTimeRemaining)} · ` +
       `Alvos vivos: ${stats.aliveTargets}/${MAX_LIVE_TARGETS} · Alvos destruídos: ${stats.kills}` +
+      (game.state.weaponRerolls > 0
+        ? ` · Trocas de arma: ${game.state.weaponRerolls}/${WEAPON_REROLLS}`
+        : '') +
       (details ? ` · ${growthText}` : ''));
   }
 

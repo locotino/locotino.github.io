@@ -6,7 +6,7 @@ import { advanceWave, WAVE_END } from './waves.js';
 import { processArrowPoison, triggerCannonMarks } from './effects.js';
 import { updateWeapons } from './weapons.js';
 import { updateShots } from './projectiles.js';
-import { buyWeaponSlot, upgradeWeaponSlot } from './shop.js';
+import { buyWeaponSlot, rerollWeaponSlot, upgradeWeaponSlot } from './shop.js';
 
 function updateFloats(state, dt) {
   state.floats.forEach(float => { float.t -= dt; float.y -= 30 * dt; });
@@ -45,7 +45,8 @@ export function createGame(size) {
     },
     actions: {
       buyWeaponSlot: index => buyWeaponSlot(game.state, index),
-      upgradeWeaponSlot: index => upgradeWeaponSlot(game.state, index)
+      upgradeWeaponSlot: index => upgradeWeaponSlot(game.state, index),
+      rerollWeaponSlot: index => rerollWeaponSlot(game.state, index)
     }
   };
   game.reset();
