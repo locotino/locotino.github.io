@@ -52,23 +52,30 @@ export function createGameUI(game, { details = false } = {}) {
     const desc = document.createElement('span');
     const bonus = document.createElement('span');
     const special = document.createElement('span');
-    const button = document.createElement('button');
+    const hint = document.createElement('span');
     details.className = 'weapon-details';
     details.hidden = true; // só abre no hover, no toque ou no modo DEV
     special.className = 'weapon-special-stat';
     dps.className = 'weapon-damage';
-    button.type = 'button';
-    button.className = 'slot-action';
-    // O mesmo botão compra (espaço vazio) ou melhora (espaço com arma).
-    button.addEventListener('click', () => {
+    hint.className = 'slot-hint'; // texto de ação (comprar/melhorar), sem botão
+    // O cartão inteiro é o alvo do clique: compra o espaço vazio ou melhora a arma.
+    root.addEventListener('click', () => {
       const slot = game.state.weaponSlots[index];
       if (slot.weapon) game.actions.upgradeWeaponSlot(index);
       else game.actions.buyWeaponSlot(index);
     });
-    details.append(desc, bonus, special, button);
-    root.append(title, dps, details);
+    // Acessibilidade: o cartão é acionável, então responde a Enter/Espaço como um botão.
+    root.tabIndex = 0;
+    root.setAttribute('role', 'button');
+    root.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      root.click();
+    });
+    details.append(desc, bonus, special);
+    root.append(title, dps, hint, details);
     weaponsElement.appendChild(root);
-    return { root, title, dps, details, desc, bonus, special, button };
+    return { root, title, dps, hint, details, desc, bonus, special };
   }
 
   const slotViews = game.state.weaponSlots.map((_, index) => createSlotView(index));
@@ -79,6 +86,13 @@ export function createGameUI(game, { details = false } = {}) {
     view.root.classList.toggle('locked', !weapon);
     view.root.classList.toggle('passive', Boolean(weapon?.passive));
     view.dps.hidden = !weapon;
+    // Estados que dão a cor do cartão: pode comprar, pode melhorar, ou já está no máximo.
+    const maxed = Boolean(weapon) && slot.level >= WEAPON_SLOT_UPGRADE_MAX_LEVEL;
+    const cost = weapon ? slotUpgradeCost(slot.level) : WEAPON_SLOT_PRICE;
+    const affordable = !maxed && gold >= cost;
+    view.root.classList.toggle('ready', affordable);
+    view.root.classList.toggle('maxed', maxed);
+    view.root.setAttribute('aria-disabled', String(!affordable));
     // O modo DEV mostra tudo sempre; para o jogador o cartão fica compacto e abre no hover.
     // Espaço vazio é a exceção: o botão de COMPRAR é o cartão inteiro, então fica sempre visível
     // (esconder os detalhes escondia o botão e a loja ficava sem como comprar).
@@ -87,13 +101,11 @@ export function createGameUI(game, { details = false } = {}) {
     if (!weapon) {
       setText(view.title, 'Espaço vazio');
       setText(view.desc, 'Arma aleatória ainda não obtida');
-      setText(view.button, `Comprar · R$ ${WEAPON_SLOT_PRICE}`);
-      view.button.disabled = gold < WEAPON_SLOT_PRICE;
+      setText(view.hint, `Comprar · R$ ${WEAPON_SLOT_PRICE}`);
       view.desc.hidden = true; // no cartão compacto o texto de compra já explica
       return;
     }
     view.desc.hidden = false;
-    const maxed = slot.level >= WEAPON_SLOT_UPGRADE_MAX_LEVEL;
     const specialText = SPECIAL_STATS[weapon.id]?.(slot.level, weapon) ?? '';
     setText(view.title, `${weapon.nome} · nível ${slot.level}/${WEAPON_SLOT_UPGRADE_MAX_LEVEL}`);
     setText(view.desc, weapon.desc);
@@ -108,8 +120,8 @@ export function createGameUI(game, { details = false } = {}) {
     setText(view.special, specialText);
     view.special.hidden = !specialText;
 
-    setText(view.button, maxed ? 'Nível máximo' : `Melhorar · R$ ${slotUpgradeCost(slot.level)}`);
-    view.button.disabled = maxed || gold < slotUpgradeCost(slot.level);
+    // Sem botão: o cartão inteiro melhora. A dica só diz o preço (ou que acabou).
+    setText(view.hint, maxed ? 'Nível máximo' : `Melhorar · R$ ${slotUpgradeCost(slot.level)}`);
   }
 
   function renderHud() {
