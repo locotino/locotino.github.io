@@ -1,88 +1,70 @@
 export function createGameUI({
-  weapons, upgrades, stats, target, incomePerSecond, growth, armor, armorLv, talentsUI
+  weapons, stats, target, maxLiveTargets, moneyPerKill, growth,
+  weaponSlots, buyWeaponSlot, upgradeWeaponSlot, slotPrice, slotUpgradeCost, maxSlotUpgradeLevel,
+  slotDamagePerLevel, slotRatePerLevel
 }) {
+  function formatWaveTime(seconds) {
+    const remaining=Math.max(0,Math.ceil(seconds));
+    return `${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,'0')}`;
+  }
+
+  function renderStat() {
+    document.getElementById('stat').textContent =
+      `Onda: ${stats.wave} · Tempo: ${formatWaveTime(stats.waveTimeRemaining)} · Alvos vivos: ${stats.aliveTargets}/${maxLiveTargets} · Alvos destruídos: ${stats.kills} · Vida do alvo: ${target.maxHp} (+${Math.round((growth(stats.wave) - 1) * 100)}% por onda)`;
+  }
+
   // Elementos fixos da loja e do HUD.
-  const shop = document.getElementById('shop');
   const goldElement = document.getElementById('gold');
   const weaponsElement = document.getElementById('weapons');
 
-  // Cria os cartões de armas; o conteúdo é atualizado em renderWeapons.
-  weapons.forEach(weapon => {
-    const element = document.createElement('div');
-    element.className = 'weapon';
-    weapon.el = element;
+  const slotElements=weaponSlots.map(() => {
+    const element=document.createElement('div');
+    element.className='weapon weapon-slot';
     weaponsElement.appendChild(element);
+    return element;
   });
 
-  // Mostra armas disponíveis e seus DPS.
+  // Mostra os espaços compráveis e suas armas sorteadas.
   function renderWeapons() {
-    weapons.forEach(weapon => {
-      weapon.el.classList.toggle('locked', !weapon.on);
-      weapon.el.innerHTML = `<b>${weapon.nome}</b><span>${weapon.on ? weapon.desc : `Bloqueada · ${stats.kills}/${weapon.unlock} alvos destruídos`}</span><span class="weapon-damage" id="damage-${weapon.id}">DPS: 0</span>`;
-    });
-  }
-
-  // Calcula o preço crescente de cada melhoria.
-  function upgradeCost(upgrade) {
-    return Math.ceil(upgrade.base * Math.pow(upgrade.mult, upgrade.n));
-  }
-
-  function affordableUpgradeLevels(upgrade) {
-    let essence = stats.gold;
-    let levels = 0;
-    let cost = upgradeCost(upgrade);
-    while (essence >= cost) {
-      essence -= cost;
-      levels++;
-      cost = Math.ceil(upgrade.base * Math.pow(upgrade.mult, upgrade.n + levels));
-    }
-    return levels;
-  }
-
-  function updateUpgradeButtons(upgrade) {
-    upgrade.button.disabled = stats.gold < upgradeCost(upgrade);
-    const levels = affordableUpgradeLevels(upgrade);
-    upgrade.maxButton.disabled = levels === 0;
-    upgrade.maxButton.textContent = `Comprar máximo${levels ? ` (${levels})` : ''}`;
-  }
-
-  // Atualiza preço, nível e disponibilidade dos botões de upgrade.
-  function renderUpgrades() {
-    // Compra a melhoria quando há essência suficiente.
-    upgrades.forEach(upgrade => {
-      const cost = upgradeCost(upgrade);
-      upgrade.button.innerHTML = `<b>${upgrade.nome} (nível ${upgrade.n})</b><span>${upgrade.desc()} · custo ${cost}</span>`;
-      updateUpgradeButtons(upgrade);
-    });
-  }
-
-  upgrades.forEach(upgrade => {
-    const card = document.createElement('div');
-    card.className = 'upgrade-card';
-
-    const button = document.createElement('button');
-    button.className = 'upgrade-buy';
-    const maxButton = document.createElement('button');
-    maxButton.className = 'upgrade-buy-max';
-
-    function buy(levels) {
-      const affordableLevels = affordableUpgradeLevels(upgrade);
-      const count = Math.min(levels, affordableLevels);
-      for (let i = 0; i < count; i++) {
-        stats.gold -= upgradeCost(upgrade);
-        upgrade.n++;
-        upgrade.apply();
+    weaponSlots.forEach((slot,index)=>{
+      const element=slotElements[index];
+      if(!slot.weapon){
+        element.classList.add('locked');
+        element.innerHTML=`<b>Espaço vazio</b><span>Arma aleatória ainda não obtida</span>`;
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='slot-action';
+        button.textContent=`Comprar · R$ ${slotPrice}`;
+        button.disabled=stats.gold<slotPrice;
+        button.addEventListener('click',()=>buyWeaponSlot(index));
+        element.appendChild(button);
+        return;
       }
-      if (count) refresh();
-    }
 
-    button.onclick = () => buy(1);
-    maxButton.onclick = () => buy(affordableUpgradeLevels(upgrade));
-    upgrade.button = button;
-    upgrade.maxButton = maxButton;
-    card.append(button, maxButton);
-    shop.appendChild(card);
-  });
+      const weapon=slot.weapon;
+      const weaponSpecialStat=weapon.id==='tesla'
+        ? `<span class="weapon-special-stat">Alvos por disparo: ${slot.level>=maxSlotUpgradeLevel?'Todos':slot.level+1}</span>`
+        : weapon.id==='canhao'
+          ? `<span class="weapon-special-stat">Marcas por impacto: ${slot.level+1}</span>`
+          : '';
+      element.classList.remove('locked');
+      element.innerHTML=
+        `<b>${weapon.nome} · nível ${slot.level}/${maxSlotUpgradeLevel}</b>`+
+        `<span>${weapon.desc}</span>`+
+        `<span>Dano +${Math.round(slot.level*slotDamagePerLevel*100)}% · Cadência +${Math.round(slot.level*slotRatePerLevel*100)}%</span>`+
+        weaponSpecialStat+
+        `<span class="weapon-damage" id="damage-${weapon.id}">DPS: 0</span>`;
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='slot-action';
+      button.textContent=slot.level>=maxSlotUpgradeLevel
+        ? 'Nível máximo'
+        : `Melhorar · R$ ${slotUpgradeCost(slot.level)}`;
+      button.disabled=slot.level>=maxSlotUpgradeLevel || stats.gold<slotUpgradeCost(slot.level);
+      button.addEventListener('click',()=>upgradeWeaponSlot(index));
+      element.appendChild(button);
+    });
+  }
 
   // Calcula o dano recente de cada arma em uma janela de cinco segundos.
   function updateWeaponStats(gameTime) {
@@ -97,24 +79,19 @@ export function createGameUI({
 
   // Atualiza os dados completos após mudanças importantes no jogo.
   function refresh() {
-    document.getElementById('income').textContent =
-      `Ganho: +${incomePerSecond().toFixed(2)} essência/s`;
-    document.getElementById('stat').textContent =
-      `Alvos destruídos: ${stats.kills} · Vida do alvo: ${target.maxHp} (+${Math.round((growth() - 1) * 100)}% a cada morte) · Armadura: ${Math.round(armor() * 100)}% (nível ${armorLv()})`;
+    document.getElementById('reward').textContent =
+      `Recompensa por alvo: R$ ${moneyPerKill()}`;
+    renderStat();
     renderWeapons();
-    talentsUI();
     goldElement.textContent = Math.floor(stats.gold);
-    renderUpgrades();
   }
 
   // Atualiza valores que mudam continuamente durante a partida.
   function updateLive(gameTime) {
     goldElement.textContent = Math.floor(stats.gold);
-    upgrades.forEach(upgrade => {
-      updateUpgradeButtons(upgrade);
-    });
-    document.getElementById('income').textContent =
-      `Ganho: +${incomePerSecond().toFixed(2)} essência/s`;
+    document.getElementById('reward').textContent =
+      `Recompensa por alvo: R$ ${moneyPerKill()}`;
+    renderStat();
     updateWeaponStats(gameTime);
   }
 

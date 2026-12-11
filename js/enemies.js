@@ -1,8 +1,5 @@
-import { STATS_INICIAIS } from './config.js';
+import { STATS_INICIAIS } from './config.js?v=28';
 
-// Crescimento de vida: +1 ponto percentual a cada 10 mortes.
-// Armadura: nível +1 a cada 100 mortes (-15% de dano recebido por nível, acumulando)
-export const growth = () =>
-  1.01 + 0.01 * Math.floor(STATS_INICIAIS.kills / 10);
-export const armorLv = () => Math.floor(STATS_INICIAIS.kills / 100);
-export const armor = () => 1 - Math.pow(0.85, armorLv());
+// Crescimento de vida: a partir da onda 1, soma 1 ponto percentual a cada nova onda.
+export const growth = (wave = STATS_INICIAIS.wave) =>
+  1.01 + 0.01 * Math.max(0, wave - 1);

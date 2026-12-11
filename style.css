@@ -24,9 +24,6 @@ h1{font:700 1.4rem/1.2 Georgia,"Times New Roman",serif;margin:0}
 .gold{font-weight:700;font-size:1.2rem}
 .stat{width:100%;color:var(--muted);font-size:.9rem}
 canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:10px;background:var(--ground);touch-action:manipulation}
-.shop{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
-.upgrade-card{display:grid;gap:6px}
-.upgrade-buy-max{text-align:center;padding:7px 12px;font-size:.9rem}
 button{font:inherit;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer}
 button:hover:not(:disabled){border-color:var(--ok)}
 button:disabled{opacity:.55;cursor:not-allowed}
@@ -38,7 +35,9 @@ p.hint{color:var(--muted);font-size:.9rem;margin:10px 0 0}
 .weapon{padding:10px 12px;border:1px solid var(--ok);border-radius:8px;background:var(--panel)}
 .weapon b{display:block}
 .weapon span{color:var(--muted);font-size:.9rem}
+.weapon .weapon-special-stat{display:block}
 .weapon.locked{border-color:var(--line);opacity:.6}
+.weapon .slot-action{width:100%;margin-top:8px;text-align:center}
 :root{--magic:#8a63e6}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--magic:#b49bff}}
 :root[data-theme="dark"]{--magic:#b49bff}
@@ -67,56 +66,6 @@ p.hint{color:var(--muted);font-size:.9rem;margin:10px 0 0}
   text-align:center;
 }
 
-/* JANELA DA ÁRVORE */
-.talent-overlay{
-  display:none;
-  position:fixed;
-  inset:0;
-  background:rgba(0,0,0,.65);
-  z-index:20;
-  justify-content:center;
-  align-items:center;
-  padding:20px;
-}
-
-.talent-window{
-  width:min(650px,100%);
-  max-height:85vh;
-  overflow:auto;
-  background:var(--panel);
-  color:var(--ink);
-  border:1px solid var(--line);
-  border-radius:12px;
-  padding:20px;
-}
-
-.talent-header{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:10px;
-}
-
-.talent-grid{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:12px;
-  margin-top:20px;
-}
-
-.talent{
-  text-align:center;
-  border:1px solid var(--magic);
-  padding:16px 8px;
-  border-radius:10px;
-}
-
-.talent small{
-  display:block;
-  color:var(--muted);
-  margin-top:6px;
-}
-
 @media(max-width:600px){
   .sidebar{
     width:125px;
@@ -127,21 +76,4 @@ p.hint{color:var(--muted);font-size:.9rem;margin:10px 0 0}
     margin-left:125px;
   }
 }
-.talent-window{width:min(780px,100%)}
-.tree-tabs{display:flex;gap:8px;margin-top:12px}
-.tree-tabs button{flex:1;text-align:center}
-.tree-tabs button.active{border-color:var(--magic);background:var(--ground)}
-#tree{width:100%;height:auto;max-height:58vh;display:block;margin-top:10px;background:var(--ground);border:1px solid var(--line);border-radius:10px}
-.tl{stroke:var(--line);stroke-width:3}
-.tl.on{stroke:var(--c);stroke-width:4}
-.tn circle{fill:var(--panel);stroke:var(--line);stroke-width:3;cursor:pointer}
-.tn.av circle{stroke:var(--c)}
-.tn.own circle{fill:var(--c);stroke:var(--c)}
-.tn.lock{opacity:.5}
-.tn.sel circle,.tn:focus-visible circle{stroke:var(--ink);stroke-width:4}
-.tn:focus{outline:none}
-.tn text{text-anchor:middle;dominant-baseline:central;pointer-events:none}
-.trow{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:12px 0;flex-wrap:wrap}
-.tinfo{flex:1 1 240px}
-.tinfo small{color:var(--muted)}
 @media(min-width:601px) and (max-width:1240px){main{margin-left:190px}}
