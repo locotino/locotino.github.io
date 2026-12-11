@@ -11,14 +11,17 @@
 // speed: velocidade do projétil/onda (px/s) · r: raio · len e w: comprimento e largura do cano.
 // lead: velocidade usada só para antecipar a mira (bumerangue).
 // A arma de fogo não ganha dano direto por nível; o bônus dela é por acertos seguidos.
+//
+// Rebalanceado (ver docs/BALANCEAMENTO.md): todas as armas ganham entre ~8× e ~29× de DPS
+// do nível 0 ao 8, e a GATLING deixa de ser a única sem dano por melhoria.
 export const WEAPONS = [
-  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 200,  damagePerLevel: 0.1, rate: 0.9,  ratePerLevel: 0.1, speed: 520,  r: 5,  len: 42, w: 8 },
-  { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 80,   damagePerLevel: 0,   rate: 2.8,  ratePerLevel: 0.5, speed: 900,  r: 3,  len: 46, w: 6 },
-  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 640, damagePerLevel: 0.4, rate: 0.25, ratePerLevel: 0.01, speed: 300,  r: 10, len: 36, w: 20 },
-  { id: 'raio',   nome: 'Raio',         desc: 'Magia quase instantânea',          damagePercent: 640,  damagePerLevel: 0.1, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4,  len: 30, w: 10 },
-  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 320, damagePerLevel: 0.1, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
-  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 480, damagePerLevel: 0.1, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
-  { id: 'onda',   nome: 'Onda',         desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 200, damagePerLevel: 0.3, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 }
+  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 360, damagePerLevel: 0.06, rate: 0.9,  ratePerLevel: 0.08, speed: 520,  r: 5,  len: 42, w: 8 },
+  { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 130, damagePerLevel: 0,    rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
+  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 800, damagePerLevel: 0.2,  rate: 0.3,  ratePerLevel: 0.03, speed: 300,  r: 10, len: 36, w: 20 },
+  { id: 'raio',   nome: 'Raio',         desc: 'Magia quase instantânea',          damagePercent: 640, damagePerLevel: 0.1,  rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 4,  len: 30, w: 10 },
+  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 230, damagePerLevel: 0.1, rate: 0.7, ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
+  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 330, damagePerLevel: 0.08, rate: 0.5, ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
+  { id: 'onda',   nome: 'Onda',         desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 160, damagePerLevel: 0.2, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 }
 ];
 WEAPONS.forEach(Object.freeze);
 Object.freeze(WEAPONS);
@@ -57,12 +60,17 @@ export const MAX_LIVE_TARGETS = 40;      // a partida termina quando os alvos vi
 export const WAVE_DURATION_SECONDS = 40; // tempo máximo de cada onda
 export const MONEY_PER_KILL = 15;        // dinheiro por alvo destruído
 
+// Vida do alvo = baseHp × (1 + hpGrowthLinearPerWave × (onda - 1)) × (1 + hpGrowthPerWave) ^ (onda - 1)
+// A parte linear dá o aumento constante do começo (a torre sente a diferença a cada onda) e a
+// composta leve (2%) garante que a vida nunca fica para trás do dano, que cresce com o nível.
+// Com os valores abaixo a partida fica apertada por volta da onda 300 (antes travava na ~150).
 export const ENEMY = Object.freeze({
   orbitRadius: 170,   // distância à torre
   spawnAngle: -Math.PI / 2, // todos surgem inicialmente na mesma posição
   radius: 20,
-  baseHp: 150,          // vida na onda 1
-  hpGrowthPerWave: 0.06, // crescimento composto por onda
+  baseHp: 400,          // vida na onda 1
+  hpGrowthPerWave: 0.02, // crescimento composto por onda (por cima da parte linear)
+  hpGrowthLinearPerWave: 0.15, // crescimento linear por onda (onda 2 = +15%, onda 3 = +30%...)
   baseOmega: 0.9,     // velocidade angular (rad/s)
   omegaStep: 0.05,    // cada inimigo varia a velocidade em múltiplos deste passo...
   omegaVariants: 3    // ...entre 0 e (omegaVariants - 1) passos

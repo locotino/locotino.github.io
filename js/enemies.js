@@ -3,8 +3,13 @@ import {
   ARROW_POISON_TICK_INTERVAL_SECONDS
 } from './config.js';
 
-// Crescimento composto: ajuste baseHp e hpGrowthPerWave em config.js para balancear.
-export const growth = (wave = 1) => (1 + ENEMY.hpGrowthPerWave) ** Math.max(0, wave - 1);
+// Vida do alvo: parte linear (hpGrowthLinearPerWave, por onda) + parte composta (hpGrowthPerWave).
+// Com hpGrowthLinearPerWave = 0 isso volta a ser o crescimento só composto de antes.
+// Ajuste baseHp e os dois crescimentos em config.js para balancear.
+export const growth = (wave = 1) => {
+  const steps = Math.max(0, wave - 1);
+  return (1 + ENEMY.hpGrowthLinearPerWave * steps) * (1 + ENEMY.hpGrowthPerWave) ** steps;
+};
 export const waveHpFor = wave => Math.round(ENEMY.baseHp * growth(wave));
 
 function spawnEnemy(state, hp) {

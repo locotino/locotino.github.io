@@ -41,6 +41,8 @@ js/
   renderer.js     desenho no canvas
   dev.js          ferramentas de teste
 tests/            testes automáticos (rodam no Node, sem navegador)
+tools/            balance_sim.py: simulador de balanceamento (Python, lê o config.js)
+docs/             revisão do código e análise de balanceamento
 ```
 
 Regra de ouro: **`game.js` e os módulos de lógica não conhecem o DOM**; `ui.js` e `renderer.js` só **leem** `game.state`. Quando algo importante muda, a lógica marca `state.dirty = true` e o `main.js` manda a interface se atualizar.
@@ -53,14 +55,25 @@ Quando a aba fica oculta, a simulação continua em um temporizador independente
 dano base da torre  = TOWER.baseDamage + TOWER.damageIncrement × (nível - 1) × nível / 2
 dano da arma        = dano da torre × damagePercent/100 × (1 + melhorias × damagePerLevel)
 XP para o próximo nível = round(TOWER_XP.firstLevel × TOWER_XP.growth ^ (nível - 1))
+vida do alvo        = ENEMY.baseHp × (1 + ENEMY.hpGrowthLinearPerWave × (onda - 1)) × (1 + ENEMY.hpGrowthPerWave) ^ (onda - 1)
 ```
 
 O incremento é acumulado: a torre começa com 50 de dano e recebe +2, +4, +6... por nível.
-Cada alvo destruído dá `TOWER_XP.perKill` de XP. Tudo fica em `js/config.js`:
+Cada alvo destruído dá `TOWER_XP.perKill` de XP. A vida dos alvos soma uma parte **linear**
+(+15% por onda, constante) e uma **composta** leve (+2% por onda, por cima da linear).
+Tudo fica em `js/config.js`:
 
 - Para deixar **todas** as armas mais fortes (ou mais fracas): mude `TOWER.baseDamage` / `TOWER.damageIncrement`.
 - Para mexer em **uma** arma: mude só o `damagePercent` dela (300 = 3× o dano da torre).
 - Para subir de nível mais rápido ou mais devagar: `TOWER_XP`.
+- Para os alvos ficarem mais duros: `ENEMY.baseHp`, `hpGrowthLinearPerWave` (começo da partida) ou `hpGrowthPerWave` (fim da partida).
+
+Para ver o efeito de qualquer mudança sem abrir o navegador:
+
+```bash
+python tools/balance_sim.py                        # DPS, tempo para matar e custo das melhorias
+python tools/balance_sim.py --sim --segundos 1200  # partida simulada (torre automática)
+```
 
 ## Como adicionar uma arma
 

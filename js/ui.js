@@ -101,7 +101,8 @@ export function createGameUI(game) {
     setText(statElement,
       `Onda: ${stats.wave} · Tempo: ${formatWaveTime(stats.waveTimeRemaining)} · ` +
       `Alvos vivos: ${stats.aliveTargets}/${MAX_LIVE_TARGETS} · Alvos destruídos: ${stats.kills} · ` +
-      `Vida do alvo: ${waveHp} (+${Math.round(ENEMY.hpGrowthPerWave * 100)}% por onda)`);
+      `Vida do alvo: ${waveHp} (+${Math.round(ENEMY.hpGrowthLinearPerWave * 100)}% e ` +
+      `×${(1 + ENEMY.hpGrowthPerWave).toFixed(2)} por onda)`);
   }
 
   // Redesenho completo, chamado quando algo importante muda (state.dirty).

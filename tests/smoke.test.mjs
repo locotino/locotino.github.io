@@ -38,12 +38,14 @@ test('config não é alterado pelo jogo', () => {
   assert.equal(JSON.stringify([WEAPONS, INITIAL_STATS]), before);
 });
 
-test('vida dos alvos cresce de forma composta a cada onda (valores vêm do config)', () => {
+test('vida dos alvos cresce a cada onda: linear + composta (valores vêm do config)', () => {
   const g = ENEMY.hpGrowthPerWave;
+  const lin = ENEMY.hpGrowthLinearPerWave;
   assert.equal(growth(1), 1);
-  assert.ok(Math.abs(growth(2) - (1 + g)) < 1e-12);
+  assert.ok(Math.abs(growth(2) - (1 + lin) * (1 + g)) < 1e-12);
   assert.equal(waveHpFor(1), ENEMY.baseHp);
-  assert.equal(waveHpFor(5), Math.round(ENEMY.baseHp * (1 + g) ** 4));
+  assert.equal(waveHpFor(5), Math.round(ENEMY.baseHp * (1 + lin * 4) * (1 + g) ** 4));
+  assert.ok(waveHpFor(2) > waveHpFor(1));
 });
 
 test('início da partida', () => {
