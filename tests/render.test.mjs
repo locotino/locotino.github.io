@@ -31,7 +31,8 @@ function playAndDraw(attackIds) {
   const { state } = game;
   addGold(state, 1e7);
   state.stats.level = 60;
-  [...attackIds, ...PASSIVE_IDS].forEach(id => equipFree(state, id));
+  const passiveIds = PASSIVE_IDS.slice(0, WEAPON_SLOT_COUNT - attackIds.length);
+  [...attackIds, ...passiveIds].forEach(id => equipFree(state, id));
   state.weaponSlots.forEach((slot, index) => {
     if (slot.weapon) for (let i = 0; i < WEAPON_SLOT_UPGRADE_MAX_LEVEL; i++) upgradeWeaponSlot(state, index);
   });
@@ -61,9 +62,9 @@ function playAndDraw(attackIds) {
 }
 
 test('desenha a cena inteira: armas de ataque, passivas, chefe, veneno, fogo e fim de jogo', () => {
-  // São 7 armas de ataque e só 5 vagas livres ao lado das 3 passivas: duas partidas cobrem todas.
-  playAndDraw(['flecha', 'fogo', 'canhao', 'raio', 'tesla']);
-  playAndDraw(['bume', 'onda', 'flecha', 'canhao', 'raio']);
+  // Cada partida equipa no máximo 8 armas; as passivas preenchem os espaços restantes.
+  playAndDraw(['flecha', 'fogo', 'canhao', 'raio']);
+  playAndDraw(['tesla', 'bume', 'onda', 'truck', 'cyclone']);
 
   for (const expected of ['arc', 'fillRect', 'fillText', 'createLinearGradient', 'createRadialGradient', 'quadraticCurveTo', 'ellipse']) {
     assert.ok(calls.has(expected), `o desenho nunca chamou ${expected}`);

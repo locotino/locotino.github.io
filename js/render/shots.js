@@ -1,5 +1,6 @@
 // Desenho dos projéteis e efeitos de disparo (flecha, Fire Ball, bumerangue, canhão, Tesla,
 // Sonic Wave e a explosão do Fire Ball). Só LEEM o estado do tiro; nada é guardado aqui.
+import { CYCLONE, TRUCK } from '../config.js';
 import { BURN_RED, circle, strokePath } from './common.js';
 
 // Fogo do Fire Ball: vermelho -> laranja -> amarelo, do núcleo para fora.
@@ -179,4 +180,49 @@ export function drawShots(ctx, p, shots) {
     (SHOT_DRAWERS[shot.type] || SHOT_DRAWERS.default)(ctx, p, shot);
     ctx.restore();
   });
+}
+
+export function drawSummons(ctx, p, weapons) {
+  weapons.filter(weapon => weapon.on && weapon.summon).forEach(weapon => {
+    if (weapon.summon.type === 'truck') {
+      const { x, y, angle } = weapon.summon;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle - Math.PI / 2);
+      ctx.scale(TRUCK.visualScale, TRUCK.visualScale);
+
+      ctx.fillStyle = p['--ink'];
+      ctx.fillRect(-20, -13, 40, 26);
+      ctx.fillStyle = p['--stone2'];
+      ctx.fillRect(-17, -10, 34, 20);
+      ctx.fillStyle = p['--ok'];
+      ctx.fillRect(-12, -8, 24, 16);
+      ctx.fillStyle = p['--stone'];
+      circle(ctx, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = p['--ink'];
+      ctx.fillRect(4, -2, 15, 4);
+      ctx.restore();
+    } else if (weapon.summon.type === 'cyclone') {
+      weapon.summon.cyclones.forEach(cyclone => drawCyclone(ctx, p, cyclone));
+    }
+  });
+}
+
+function drawCyclone(ctx, p, cyclone) {
+  ctx.save();
+  ctx.translate(cyclone.x, cyclone.y);
+  ctx.rotate(cyclone.angle);
+  ctx.strokeStyle = p['--wave'];
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(0, 0, CYCLONE.radius * 0.8, -Math.PI * 0.2, Math.PI * 1.2);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, CYCLONE.radius * 0.45, Math.PI * 0.8, Math.PI * 2.2);
+  ctx.stroke();
+  ctx.fillStyle = p['--stone'];
+  circle(ctx, 0, 0, 4); ctx.fill();
+  ctx.restore();
 }

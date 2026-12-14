@@ -66,8 +66,9 @@ def main():
     ok = True
     for w in cfg["WEAPONS"]:
         # Passivas não atiram: exigem só o bônus de apoio, não os campos de tiro.
-        required = (("passivePerLevel", "effect") if w.get("passive")
-                    else ("damagePercent", "damagePerLevel", "rate", "ratePerLevel", "speed"))
+        required = (("passivePerLevel", "effect") if w.get("passive") else
+                    ("damagePercent", "damagePerLevel", "rate", "ratePerLevel") +
+                    (() if w.get("class") == "summon" else ("speed",)))
         for field in ("id", "nome") + required:
             if field not in w:
                 ok = False
@@ -114,7 +115,7 @@ def main():
     print(f"\nXP ao derrotar todos os inimigos: nível {level}/{cfg['TOWER']['maxLevel']}")
     assert level == cfg["TOWER"]["maxLevel"], "XP insuficiente para alcançar o nível máximo na onda final"
 
-    print("\nDano por tiro (torre nível 10):")
+    print("\nDano por tiro/contato (torre nível 10):")
     top = cfg["WEAPON_SLOT_UPGRADE_MAX_LEVEL"]
     for w in cfg["WEAPONS"]:
         if w.get("passive"):

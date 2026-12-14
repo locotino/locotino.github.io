@@ -21,5 +21,13 @@ export const goldMultiplier = state => 1 + passiveBonus(state, 'ouro');
 // Multiplicador de dano da torre (todas as armas herdam, porque o dano delas é % da torre).
 export const damageMultiplier = state => 1 + passiveBonus(state, 'dano');
 
-// Multiplicador de cadência das armas que atiram (as passivas não têm cadência).
+// Bônus de cadência do Ventilador; weaponCooldown aplica-o só à classe ativa.
 export const rateMultiplier = state => 1 + passiveBonus(state, 'cadencia');
+
+export const classDamageMultiplier = (state, weapon) => {
+  const ariseBonus = passiveBonus(state, 'arise');
+  const ventiladorDamageMultiplier = Math.max(0, 1 - passiveBonus(state, 'cadencia'));
+  if (weapon.class === 'summon') return (1 + ariseBonus) * ventiladorDamageMultiplier;
+  if (weapon.class === 'ativa') return Math.max(0, 1 - ariseBonus) * ventiladorDamageMultiplier;
+  return 1;
+};

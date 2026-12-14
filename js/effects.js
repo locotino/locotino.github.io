@@ -3,6 +3,9 @@ import {
   FIRE_REPEAT_HIT_DAMAGE_BASE, FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL,
   ARROW_POISON_BASE_MAX_HP_PERCENT, ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL,
   ARROW_POISON_TICK_INTERVAL_SECONDS, ARROW_POISON_DURATION_SECONDS,
+  ARROW_POISON_DURATION_PER_LEVEL_SECONDS, ARROW_POISON_LEVEL_7_DURATION_SECONDS,
+  ARROW_POISON_LEVEL_8_DURATION_SECONDS,
+  WEAPON_SLOT_UPGRADE_MAX_LEVEL,
   FIREBALL
 } from './config.js';
 import { getWeapon } from './state.js';
@@ -50,6 +53,12 @@ export function triggerCannonMarks(state) {
 }
 
 // ---------- Flecha: veneno ----------
+export const arrowPoisonDuration = weapon => {
+  if (weapon.slotLevel >= WEAPON_SLOT_UPGRADE_MAX_LEVEL) return ARROW_POISON_LEVEL_8_DURATION_SECONDS;
+  if (weapon.slotLevel === 7) return ARROW_POISON_LEVEL_7_DURATION_SECONDS;
+  return ARROW_POISON_DURATION_SECONDS + weapon.slotLevel * ARROW_POISON_DURATION_PER_LEVEL_SECONDS;
+};
+
 export function applyArrowPoison(enemy, weapon) {
   if (enemy.poisonTimeRemaining <= 0) {
     enemy.poisonPercent = 0;
@@ -57,7 +66,7 @@ export function applyArrowPoison(enemy, weapon) {
   }
   enemy.poisonPercent += ARROW_POISON_BASE_MAX_HP_PERCENT +
     weapon.slotLevel * ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL;
-  enemy.poisonTimeRemaining = ARROW_POISON_DURATION_SECONDS;
+  enemy.poisonTimeRemaining = arrowPoisonDuration(weapon);
 }
 
 export function processArrowPoison(state, dt) {

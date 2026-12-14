@@ -2,23 +2,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../js/game.js';
-import { bossHpFor, isBossWave, liveSlotsOf, liveSlotsUsed, spawnWave, waveHpFor } from '../js/enemies.js';
+import { bossHpFor, isBossWave, liveSlotsOf, liveSlotsUsed, moveTargets, spawnWave, waveHpFor } from '../js/enemies.js';
 import { towerDamage, xpToNextLevel, xpPerKillAtWave, gainXp } from '../js/progression.js';
-import { moneyPerKill, weaponCooldown, weaponDamage } from '../js/stats.js';
-import { damageMultiplier, goldMultiplier, rateMultiplier } from '../js/passives.js';
+import { moneyPerKill, weaponCooldown, weaponDamage, weaponDamagePercent } from '../js/stats.js';
+import { classDamageMultiplier, damageMultiplier, goldMultiplier, rateMultiplier } from '../js/passives.js';
 import { assignWeaponToSlot, upgradeWeaponSlot, buyWeaponSlot, rerollWeaponSlot } from '../js/shop.js';
 import { updateShots } from '../js/projectiles.js';
 import { fireWeapon, updateWeapons } from '../js/weapons.js';
-import { aimAngle } from '../js/targeting.js';
+import { aimAngle, acquireTarget } from '../js/targeting.js';
 import { advanceWave, WAVE_END } from '../js/waves.js';
 import { damageTarget } from '../js/combat.js';
-import { applyFireBall, fireBurnDamage, processFireBurn } from '../js/effects.js';
+import { applyArrowPoison, applyFireBall, fireBurnDamage, processFireBurn } from '../js/effects.js';
 import { addGold, addTargetHealth, equipFree, levelUpTower } from '../js/dev.js';
 import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
   MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
   WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS, MAX_WAVES, WEAPON_REROLLS,
-  WAVE_CLEAR_REWARD, FIREBALL, TESLA_ROD_HEIGHT, BOOMERANG
+  WAVE_CLEAR_REWARD, FIREBALL, TESLA_ROD_HEIGHT, BOOMERANG, TRUCK, CYCLONE
 } from '../js/config.js';
 
 // Bônus de UMA melhoria de cada passiva (cada passiva tem o seu valor no config).
@@ -43,6 +43,15 @@ test('config não é alterado pelo jogo', () => {
   const game = newGame();
   equipFree(game.state, 'flecha'); addGold(game.state); run(game, 30);
   assert.equal(JSON.stringify([WEAPONS, INITIAL_STATS]), before);
+});
+
+test('armas sem categoria recebem ativa/passiva e summons mantêm a tag existente', () => {
+  for (const weapon of WEAPONS) {
+    assert.ok(weapon.class, `${weapon.id} deveria ter uma categoria`);
+    if (weapon.passive) assert.equal(weapon.class, 'passiva', weapon.id);
+    else if (['bume', 'truck', 'cyclone'].includes(weapon.id)) assert.equal(weapon.class, 'summon', weapon.id);
+    else assert.equal(weapon.class, 'ativa', weapon.id);
+  }
 });
 
 test('vida de inimigos comuns e chefes segue a curva quartica ate a onda 100', () => {
@@ -88,6 +97,60 @@ test('a onda cria os 15 inimigos ao longo do tempo', () => {
   assert.equal(game.state.enemySpawnQueue.length, 0);
 });
 
+test('Flecha prioriza alvos não envenenados desde o nível 0', () => {
+  const { state } = newGame();
+  equipFree(state, 'flecha');
+  const arrow = state.weapons.find(weapon => weapon.id === 'flecha');
+  const poisoned = state.targets[0];
+  poisoned.poisonTimeRemaining = 1;
+  const unpoisoned = { ...poisoned, id: -1, poisonTimeRemaining: 0 };
+  state.targets.push(unpoisoned);
+  arrow.lockedTarget = poisoned;
+
+  assert.equal(arrow.slotLevel, 0);
+  assert.equal(acquireTarget(state, arrow), unpoisoned);
+
+  unpoisoned.poisonTimeRemaining = 1;
+  arrow.lockedTarget = poisoned;
+  assert.equal(acquireTarget(state, arrow), poisoned, 'sem alvos limpos, continua mirando um alvo');
+});
+
+test('duração do veneno cresce até 3s no nível 7 e 5s no nível 8', () => {
+  const { state } = newGame();
+  equipFree(state, 'flecha');
+  const arrow = state.weapons.find(weapon => weapon.id === 'flecha');
+  const enemy = state.targets[0];
+
+  arrow.slotLevel = 0;
+  applyArrowPoison(enemy, arrow);
+  assertClose(enemy.poisonTimeRemaining, 1);
+  arrow.slotLevel = 7;
+  applyArrowPoison(enemy, arrow);
+  assertClose(enemy.poisonTimeRemaining, 3);
+  arrow.slotLevel = 8;
+  applyArrowPoison(enemy, arrow);
+  assertClose(enemy.poisonTimeRemaining, 5);
+});
+
+test('Gatling escolhe quem tem mais vida e mantém o alvo até eliminá-lo', () => {
+  const { state } = newGame();
+  equipFree(state, 'fogo');
+  const gatling = state.weapons.find(weapon => weapon.id === 'fogo');
+  const first = state.targets[0];
+  first.hp = 90;
+  first.maxHp = 500;
+  const higherHp = { ...first, id: -1, hp: 100, maxHp: 150 };
+  state.targets.push(higherHp);
+
+  assert.equal(acquireTarget(state, gatling), higherHp);
+
+  higherHp.hp = 1;
+  assert.equal(acquireTarget(state, gatling), higherHp, 'não troca para um alvo com mais vida restante');
+
+  state.targets = [first];
+  assert.equal(acquireTarget(state, gatling), first, 'escolhe um novo alvo após a eliminação');
+});
+
 // As passivas não atiram: o teste de tiro vale só para as armas de ataque.
 for (const base of WEAPONS.filter(weapon => !weapon.passive)) {
   test(`arma "${base.id}" dispara e causa dano (nível 0 e máximo)`, () => {
@@ -117,9 +180,9 @@ test('recompensa é paga uma vez por morte', () => {
   assert.equal(moneyPerKill(state), MONEY_PER_KILL, 'sem Mineração, o prêmio é o do config');
 });
 
-test('as três passivas existem na pool e não atiram', () => {
+test('as quatro passivas existem na pool e não atiram', () => {
   const passives = WEAPONS.filter(weapon => weapon.passive);
-  assert.deepEqual(passives.map(weapon => weapon.effect).sort(), ['cadencia', 'dano', 'ouro']);
+  assert.deepEqual(passives.map(weapon => weapon.effect).sort(), ['arise', 'cadencia', 'dano', 'ouro']);
   const game = newGame();
   const { state } = game;
   state.stats.level = 100;
@@ -133,6 +196,29 @@ test('as três passivas existem na pool e não atiram', () => {
     assert.equal(state.shots.filter(shot => shot.type === passive.id).length, 0);
   }
   assert.ok(state.stats.kills > 0, 'sem passivas atirando, as armas de ataque ainda matam');
+});
+
+test('Arise aumenta dano summon e reduz dano ativo, escalando igualmente por melhoria', () => {
+  const { state } = newGame();
+  const active = state.weapons.find(weapon => weapon.class === 'ativa');
+  const summon = state.weapons.find(weapon => weapon.class === 'summon');
+  const rawDamage = weapon =>
+    towerDamage(state.stats.level) * damageMultiplier(state) * weaponDamagePercent(weapon) / 100;
+  const arise = state.weapons.find(weapon => weapon.id === 'arise');
+
+  equipFree(state, 'arise');
+  const baseDamage = PASSIVE.arise;
+  assert.equal(classDamageMultiplier(state, summon), 1 + baseDamage);
+  assert.equal(classDamageMultiplier(state, active), 1 - baseDamage);
+  assert.equal(weaponDamage(state, summon), Math.max(1, Math.round(rawDamage(summon) * (1 + baseDamage))));
+  assert.equal(weaponDamage(state, active), Math.max(1, Math.round(rawDamage(active) * (1 - baseDamage))));
+
+  upgradeWeaponSlot(state, 0);
+  const upgradedBonus = PASSIVE.arise + arise.passivePerLevel;
+  assert.equal(classDamageMultiplier(state, summon), 1 + upgradedBonus);
+  assert.equal(classDamageMultiplier(state, active), 1 - upgradedBonus);
+  assert.equal(weaponDamage(state, summon), Math.max(1, Math.round(rawDamage(summon) * (1 + upgradedBonus))));
+  assert.equal(weaponDamage(state, active), Math.max(1, Math.round(rawDamage(active) * (1 - upgradedBonus))));
 });
 
 test('Mineração aumenta o ouro por abate', () => {
@@ -164,14 +250,28 @@ test('Núcleo aumenta o dano da torre e o de todas as armas', () => {
       * attacker.damagePercent / 100)));
 });
 
-test('Ventilador acelera a cadência das outras armas (e não a própria)', () => {
+test('Ventilador acelera só ativas e reduz dano das classes ativa e summon', () => {
   const { state } = newGame();
-  const attacker = state.weapons.find(weapon => !weapon.passive);
-  const before = weaponCooldown(state, attacker);
+  const active = state.weapons.find(weapon => weapon.class === 'ativa');
+  const summon = state.weapons.find(weapon => weapon.class === 'summon');
+  const beforeActiveCooldown = weaponCooldown(state, active);
+  const beforeSummonCooldown = weaponCooldown(state, summon);
+  const beforeActiveDamage = weaponDamage(state, active);
+  const beforeSummonDamage = weaponDamage(state, summon);
   equipFree(state, 'ventilador');
   assert.equal(rateMultiplier(state), 1 + PASSIVE.cadencia);
-  assert.ok(weaponCooldown(state, attacker) < before);
-  assertClose(weaponCooldown(state, attacker), before / (1 + PASSIVE.cadencia));
+  assertClose(weaponCooldown(state, active), beforeActiveCooldown / (1 + PASSIVE.cadencia));
+  assertClose(weaponCooldown(state, summon), beforeSummonCooldown);
+  assert.ok(weaponDamage(state, active) < beforeActiveDamage);
+  assert.ok(weaponDamage(state, summon) < beforeSummonDamage);
+
+  upgradeWeaponSlot(state, 0);
+  const penalty = PASSIVE.cadencia + perLevel('ventilador');
+  assertClose(classDamageMultiplier(state, active), 1 - penalty);
+  assertClose(classDamageMultiplier(state, summon), 1 - penalty);
+  assertClose(weaponCooldown(state, active),
+    beforeActiveCooldown / (1 + PASSIVE.cadencia + perLevel('ventilador')));
+  assertClose(weaponCooldown(state, summon), beforeSummonCooldown);
 });
 
 test('o sorteio da loja nunca repete uma arma (cada passiva é única)', () => {
@@ -947,9 +1047,65 @@ test('o bumerangue nasce na saída ao sul definida em BOOMERANG.portLength (regr
   const { state } = newGame();
   equipFree(state, 'bume');
   const weapon = state.weapons.find(w => w.id === 'bume');
+  assert.equal(weapon.class, 'summon');
+  assert.equal(weapon.summon, null);
   state.shots = [];
   fireWeapon(state, weapon, state.targets[0]);
   const shot = state.shots[0];
   assert.equal(shot.x, state.tower.x);
   assert.equal(shot.y, state.tower.y + BOOMERANG.portLength);
+});
+
+test('TRUCK invocado orbita, causa dano e reduz a velocidade apenas durante o contato', () => {
+  const { state } = newGame();
+  equipFree(state, 'truck');
+  const weapon = state.weapons.find(item => item.id === 'truck');
+  const enemy = state.targets[0];
+  enemy.hp = enemy.maxHp = 1e6;
+  const hpBefore = enemy.hp;
+
+  updateWeapons(state, 0);
+
+  assert.ok(weapon.damageTotal > 0);
+  assert.ok(enemy.hp < hpBefore);
+  assert.equal(enemy.slowedByTruck, true);
+  assert.equal(state.shots.some(shot => shot.type === 'truck'), false);
+
+  const truckAngleBefore = weapon.summon.angle;
+  updateWeapons(state, 0.2);
+  assertClose(weapon.summon.angle - truckAngleBefore, TRUCK.orbitSpeed * 0.2);
+
+  const thetaBeforeSlow = enemy.theta;
+  moveTargets(state, 0.2);
+  assertClose(enemy.theta - thetaBeforeSlow, enemy.omega * (1 - TRUCK.slowPercent) * 0.2);
+
+  weapon.summon.angle = enemy.theta + Math.PI;
+  updateWeapons(state, 0);
+  assert.equal(enemy.slowedByTruck, false);
+  const thetaBeforeNormal = enemy.theta;
+  moveTargets(state, 0.2);
+  assertClose(enemy.theta - thetaBeforeNormal, enemy.omega * 0.2);
+});
+
+test('Cyclone invoca dois ciclones em órbitas opostas e causa dano por contato', () => {
+  const { state } = newGame();
+  equipFree(state, 'cyclone');
+  const weapon = state.weapons.find(item => item.id === 'cyclone');
+  const enemy = state.targets[0];
+  enemy.hp = enemy.maxHp = 1e6;
+  const hpBefore = enemy.hp;
+  const [first, second] = weapon.summon.cyclones;
+  const firstAngle = first.angle, secondAngle = second.angle;
+
+  updateWeapons(state, 0);
+  updateWeapons(state, 0.2);
+
+  assert.equal(weapon.class, 'summon');
+  assert.equal(weapon.summon.cyclones.length, 2);
+  assertClose(first.angle - firstAngle, CYCLONE.orbitSpeed * 0.2);
+  assertClose(second.angle - secondAngle, -CYCLONE.orbitSpeed * 0.2);
+  assert.ok(CYCLONE.orbitSpeed < enemy.omega, 'os ciclones devem girar mais devagar que os alvos');
+  assert.ok(weapon.damageTotal > 0);
+  assert.ok(enemy.hp < hpBefore);
+  assert.equal(state.shots.some(shot => shot.type === 'cyclone'), false);
 });

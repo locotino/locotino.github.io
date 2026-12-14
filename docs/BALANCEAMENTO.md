@@ -5,6 +5,7 @@ rodando o simulador `tools/balance_sim.py`, que lê os números direto de `js/co
 
 > As análises abaixo registram versões anteriores das curvas de vida e XP. As fórmulas atuais
 > de inimigos, chefes e progressão estão descritas no [README](../README.md).
+> As simulações com 7 armas também antecedem o TRUCK (arma summon) e não incluem seu dano.
 
 ---
 
@@ -638,8 +639,8 @@ costuma querer de uma passiva de economia.
 ### 10.3 O que ficou de fora
 
 A Mineração continua sem alternativa concorrente: **Núcleo** dá +15% de dano (multiplica todas
-as armas) e **Ventilador** +10% de cadência. Com o nerf, a Mineração deixou de ser
-automaticamente a melhor escolha — que era o objetivo.
+as armas) e **Ventilador** +10% de cadência ativa e −10% de dano ativa/summon no nível 0. Com o
+nerf, a Mineração deixou de ser automaticamente a melhor escolha — que era o objetivo.
 
 ---
 

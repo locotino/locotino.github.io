@@ -164,6 +164,35 @@ test('interface limpa (sem modo dev) esconde os detalhes de cada arma', () => {
 });
 
 
+test('Arise informa o bônus summon e a penalidade ativa no cartão', () => {
+  freshDom();
+  const game = createGame({ width: 960, height: 520 });
+  const ui = createGameUI(game, { showDetails: true });
+  const arise = game.state.weapons.find(weapon => weapon.id === 'arise');
+  game.state.weaponSlots[0].weapon = arise;
+  arise.on = true;
+  ui.refresh();
+
+  const details = part(cards()[0], 'details');
+  assert.match(details.children[1].textContent, /Summon: \+\d+% dano · Ativas: −\d+% dano/);
+  assert.match(details.children[2].textContent, /Dano summon: \+\d+% · Dano ativa: −\d+%/);
+});
+
+test('Ventilador informa a cadência ativa e a redução de dano no cartão', () => {
+  freshDom();
+  const game = createGame({ width: 960, height: 520 });
+  const ui = createGameUI(game, { showDetails: true });
+  const fan = game.state.weapons.find(weapon => weapon.id === 'ventilador');
+  game.state.weaponSlots[0].weapon = fan;
+  fan.on = true;
+  ui.refresh();
+
+  const details = part(cards()[0], 'details');
+  assert.match(details.children[1].textContent, /Ativas: \+\d+% cadência · Ativas\/summon: −\d+% dano/);
+  assert.match(details.children[2].textContent, /Cadência ativa: \+\d+% · Dano ativa\/summon: −\d+%/);
+});
+
+
 // Trocas: o botão dentro do cartão roda a arma sem melhorar e sem fechar o cartão.
 test('botão de troca roda a arma e não melhora', () => {
   freshDom();

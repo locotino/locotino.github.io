@@ -16,6 +16,7 @@ export function assignWeaponToSlot(state, slot, weapon) {
   weapon.angle = state.weapons[0].angle; // o cano novo já nasce alinhado com os outros
   weapon.damageTargetId = null;
   weapon.consecutiveHits = 0;
+  if (weapon.summon) weapon.summon.hitCooldowns = {};
   slot.weapon = weapon;
   slot.level = 0;
   state.dirty = true;
@@ -31,6 +32,7 @@ function clearWeaponFromSlot(state, slot) {
   weapon.damageTargetId = null;
   weapon.consecutiveHits = 0;
   weapon.lockedTarget = null;
+  if (weapon.summon) weapon.summon.hitCooldowns = {};
   weapon.damageLog = [];
   weapon.damageTotal = 0;
   // Armas que miravam o alvo desta não perdem o alvo: quem valida é a própria arma.

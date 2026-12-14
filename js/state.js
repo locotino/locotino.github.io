@@ -4,6 +4,23 @@ import {
   WEAPONS, INITIAL_STATS, ENEMY, WEAPON_SLOT_COUNT, WEAPON_REROLLS, WAVE_DURATION_SECONDS
 } from './config.js';
 
+function createSummonState(id) {
+  if (id === 'truck') {
+    return { type: 'truck', angle: -Math.PI / 2, x: 0, y: 0, hitCooldowns: {} };
+  }
+  if (id === 'cyclone') {
+    return {
+      type: 'cyclone',
+      cyclones: [
+        { angle: -Math.PI / 2, direction: 1, x: 0, y: 0 },
+        { angle: Math.PI / 2, direction: -1, x: 0, y: 0 }
+      ],
+      hitCooldowns: {}
+    };
+  }
+  return null;
+}
+
 // Cada arma da partida = configuração (imutável) + campos de execução.
 function createWeaponState(config) {
   return {
@@ -16,7 +33,8 @@ function createWeaponState(config) {
     damageLog: [],          // { time, damage } dos últimos segundos (para o DPS)
     lockedTarget: null,
     damageTargetId: null,   // GATLING GUN: alvo do combo atual
-    consecutiveHits: 0      // GATLING GUN: acertos seguidos no alvo
+    consecutiveHits: 0,     // GATLING GUN: acertos seguidos no alvo
+    summon: createSummonState(config.id)
   };
 }
 

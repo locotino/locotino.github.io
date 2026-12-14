@@ -1,7 +1,8 @@
 // Torre: mira, disparo e recarga de cada arma equipada.
 // Cada arma tem a sua forma de atirar; fireWeapon() escolhe pela tabela FIRE_HANDLERS.
 import {
-  AIM, BOOMERANG, TESLA_FLASH_SECONDS, TESLA_ROD_HEIGHT, WAVE_ATTACK, WEAPON_SLOT_UPGRADE_MAX_LEVEL
+  AIM, BOOMERANG, CYCLONE, TESLA_FLASH_SECONDS, TESLA_ROD_HEIGHT, TRUCK, WAVE_ATTACK,
+  WEAPON_SLOT_UPGRADE_MAX_LEVEL
 } from './config.js';
 import { weaponDamage, weaponCooldown } from './stats.js';
 import { acquireTarget, aimAngle, distanceToTower } from './targeting.js';
@@ -10,6 +11,53 @@ import { damageTarget } from './combat.js';
 const normalizeAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 // ---------- Como cada arma atira ----------
+
+function updateTruck(state, weapon, dt) {
+  const summon = weapon.summon;
+  summon.angle += TRUCK.orbitSpeed * dt;
+  summon.x = state.tower.x + Math.cos(summon.angle) * TRUCK.orbitRadius;
+  summon.y = state.tower.y + Math.sin(summon.angle) * TRUCK.orbitRadius;
+
+  const hitCooldowns = {};
+  for (const enemy of [...state.targets]) {
+    if (Math.hypot(summon.x - enemy.x, summon.y - enemy.y) >= TRUCK.radius + enemy.r) continue;
+
+    enemy.slowedByTruck = true;
+    const cooldown = Math.max(0, (summon.hitCooldowns[enemy.id] || 0) - dt);
+    if (cooldown === 0) {
+      damageTarget(state, enemy, weaponDamage(state, weapon), weapon);
+      hitCooldowns[enemy.id] = weaponCooldown(state, weapon);
+    } else {
+      hitCooldowns[enemy.id] = cooldown;
+    }
+  }
+  summon.hitCooldowns = hitCooldowns;
+}
+
+function updateCyclone(state, weapon, dt) {
+  const { cyclones, hitCooldowns } = weapon.summon;
+  cyclones.forEach(cyclone => {
+    cyclone.angle += cyclone.direction * CYCLONE.orbitSpeed * dt;
+    cyclone.x = state.tower.x + Math.cos(cyclone.angle) * CYCLONE.orbitRadius;
+    cyclone.y = state.tower.y + Math.sin(cyclone.angle) * CYCLONE.orbitRadius;
+  });
+
+  const nextHitCooldowns = {};
+  for (const enemy of [...state.targets]) {
+    const touching = cyclones.some(cyclone =>
+      Math.hypot(cyclone.x - enemy.x, cyclone.y - enemy.y) < CYCLONE.radius + enemy.r);
+    if (!touching) continue;
+
+    const cooldown = Math.max(0, (hitCooldowns[enemy.id] || 0) - dt);
+    if (cooldown === 0) {
+      damageTarget(state, enemy, weaponDamage(state, weapon), weapon);
+      nextHitCooldowns[enemy.id] = weaponCooldown(state, weapon);
+    } else {
+      nextHitCooldowns[enemy.id] = cooldown;
+    }
+  }
+  weapon.summon.hitCooldowns = nextHitCooldowns;
+}
 
 // Tesla: o choque salta de alvo em alvo (sempre para o mais próximo do anterior) e o dano é
 // aplicado na hora; o "tiro" criado é só o clarão visual.
@@ -109,6 +157,7 @@ function fireBoomerang(state, weapon, enemy) {
 const FIRE_HANDLERS = { onda: fireWave, tesla: fireTesla, bume: fireBoomerang };
 
 export function fireWeapon(state, weapon, enemy) {
+  if (weapon.summon) return;
   (FIRE_HANDLERS[weapon.id] || fireProjectile)(state, weapon, enemy);
 }
 
@@ -117,8 +166,14 @@ export function fireWeapon(state, weapon, enemy) {
 // quando a recarga acaba e a mira está dentro da tolerância. A recarga só corre enquanto há
 // um alvo no alcance.
 export function updateWeapons(state, dt) {
+  state.targets.forEach(enemy => { enemy.slowedByTruck = false; });
   for (const weapon of state.weapons) {
     if (!weapon.on || weapon.passive) continue; // passivas não miram nem atiram
+    if (weapon.summon) {
+      if (weapon.summon.type === 'truck') updateTruck(state, weapon, dt);
+      else if (weapon.summon.type === 'cyclone') updateCyclone(state, weapon, dt);
+      continue;
+    }
     const target = acquireTarget(state, weapon);
     if (!target || distanceToTower(state, target) > state.stats.range) continue;
 

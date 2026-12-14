@@ -57,8 +57,9 @@ Quando a aba fica oculta, a simulação continua em um temporizador independente
 
 ```
 dano base da torre  = TOWER.baseDamage + TOWER.damageIncrement × (nível - 1) × nível / 2
-dano da arma        = dano da torre × (1 + bônus do Núcleo) × damagePercent/100 × (1 + melhorias × damagePerLevel)
-cadência da arma    = INITIAL_STATS.rate × rate × (1 + melhorias × ratePerLevel) × (1 + bônus do Ventilador)
+dano da arma        = dano da torre × (1 + bônus do Núcleo) × fator de classe × damagePercent/100 × (1 + melhorias × damagePerLevel)
+fator de classe     = summon: (1 + Arise) × (1 − Ventilador); ativa: (1 − Arise) × (1 − Ventilador)
+cadência da arma    = INITIAL_STATS.rate × rate × (1 + melhorias × ratePerLevel) × (1 + bônus do Ventilador, só em ativa)
 ouro por abate      = MONEY_PER_KILL × (1 + bônus da Mineração)
 XP para o próximo nível = round(TOWER_XP.firstLevel × TOWER_XP.growth ^ (nível - 1))
 XP por abate       = round(TOWER_XP.perKill + TOWER_XP.waveGrowthAmount × ((onda - 1) / 100) ^ 4)
@@ -228,14 +229,15 @@ no `js/config.js`; `isBossWave` e `liveSlotsUsed` estão em `js/enemies.js`.
 
 ## Armas passivas
 
-Além das armas que atiram, existem três **passivas**: não têm cano, não miram e não causam dano.
+Além das armas que atiram, existem quatro **passivas**: não têm cano, não miram e não causam dano.
 Elas ficam na mesma pool da loja e dão suporte à torre e às outras armas:
 
 | Passiva | Efeito | Nível 0 | Cada melhoria |
 |---|---|---|---|
-| Mineração | mais ouro por alvo destruído | +20% | +15% |
+| Mineração | mais ouro por alvo destruído | +10% | +10% |
 | Núcleo | mais dano na torre (todas as armas herdam) | +15% | +12% |
-| Ventilador | mais cadência nas outras armas | +10% | +10% |
+| Ventilador | mais cadência ativa; menos dano ativa/summon | +10% / −10% | +10 p.p. / −10 p.p. |
+| Arise | mais dano summon; menos dano ativa | +10% / −10% | +5 p.p. / −5 p.p. |
 
 ```
 bônus de uma passiva = PASSIVE[efeito] + nível da melhoria × passivePerLevel
@@ -245,7 +247,7 @@ Os valores ficam em `PASSIVE` e em cada linha de `WEAPONS` com `passive: true`. 
 calculado a partir do estado (`js/passives.js`), então comprar ou melhorar uma passiva já muda o
 jogo no quadro seguinte. Se a mesma passiva cair em dois espaços, os bônus se somam.
 
-Como são 10 armas e só 8 espaços (`WEAPON_SLOT_COUNT`), cada partida sorteia um subconjunto: não
+Como são 13 armas e só 8 espaços (`WEAPON_SLOT_COUNT`), cada partida sorteia um subconjunto: não
 dá para ter tudo. Para criar uma passiva nova, acrescente `passive: true`, `effect` e
 `passivePerLevel` na arma em `WEAPONS`, some o valor base em `PASSIVE` e use o `effect` em
 `js/passives.js`.
@@ -254,6 +256,8 @@ dá para ter tudo. Para criar uma passiva nova, acrescente `passive: true`, `eff
 
 1. Em `js/config.js`, acrescente uma linha em `WEAPONS` (id, nome, `damagePercent`, cadência, velocidade...).
    Para uma passiva, use `passive: true`, `effect` e `passivePerLevel` em vez dos campos de tiro.
+   `class: 'summon'` é uma tag de categoria; cada arma mantém sua lógica de disparo e movimento em `js/weapons.js`.
+   Armas sem `class` recebem automaticamente `ativa` (ataque) ou `passiva` (suporte); categorias existentes, como `summon`, são preservadas.
 2. Cor do cano e do projétil: `BARREL_COLORS` e `SHOT_DRAWERS` em `js/renderer.js`.
 3. Se tiver comportamento próprio: um efeito em `effects.js` e/ou um caso em `weapons.js` / `projectiles.js`.
 4. Texto extra no cartão da arma: `SPECIAL_STATS` em `js/ui.js`.

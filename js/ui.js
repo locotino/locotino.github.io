@@ -8,11 +8,12 @@ import {
   BOSS, ENEMY, MAX_LIVE_TARGETS, MAX_WAVES, PASSIVE, TOWER, WEAPON_REROLLS, WEAPON_SLOT_PRICE, WEAPON_SLOT_UPGRADE_MAX_LEVEL,
   FIRE_REPEAT_HIT_DAMAGE_BASE, FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL,
   ARROW_POISON_BASE_MAX_HP_PERCENT, ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL,
-  ARROW_POISON_DURATION_SECONDS, ARROW_POISON_TICK_INTERVAL_SECONDS, FIREBALL, WAVE_ATTACK
+  ARROW_POISON_TICK_INTERVAL_SECONDS, FIREBALL, WAVE_ATTACK
 } from './config.js';
 import { moneyPerKill, slotUpgradeCost, weaponCooldown, weaponDps, weaponDamage, weaponDamagePercent } from './stats.js';
 import { towerDamage, xpToNextLevel } from './progression.js';
 import { passiveBonus } from './passives.js';
+import { arrowPoisonDuration } from './effects.js';
 
 const DPS_REFRESH_SECONDS = 0.25; // o DPS muda pouco: 4 atualizações por segundo bastam
 
@@ -23,7 +24,7 @@ const DPS_REFRESH_SECONDS = 0.25; // o DPS muda pouco: 4 atualizações por segu
 // Linha extra mostrada em cada arma (efeito especial), em função do nível.
 // Para uma arma nova com efeito próprio, acrescente uma linha aqui.
 const SPECIAL_STATS = {
-  flecha: level => `Veneno: +${Math.round((ARROW_POISON_BASE_MAX_HP_PERCENT + level * ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL) * 100)}% da vida máxima por acerto · pulso ${ARROW_POISON_TICK_INTERVAL_SECONDS}s · renova ${ARROW_POISON_DURATION_SECONDS}s`,
+  flecha: (level, weapon) => `Veneno: +${Math.round((ARROW_POISON_BASE_MAX_HP_PERCENT + level * ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL) * 100)}% da vida máxima por acerto · pulso ${ARROW_POISON_TICK_INTERVAL_SECONDS}s · duração ${Number(arrowPoisonDuration(weapon).toFixed(2))}s`,
   tesla: level => `Alvos por disparo: ${level >= WEAPON_SLOT_UPGRADE_MAX_LEVEL ? 'Todos' : level + 1}`,
   canhao: level => `Marcas por impacto: ${level + 1}`,
   fogo: level => `Dano por acerto consecutivo: +${Math.round((FIRE_REPEAT_HIT_DAMAGE_BASE + level * FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL) * 100)}% por acerto`,
@@ -31,10 +32,17 @@ const SPECIAL_STATS = {
     `Fogo: ${Math.round((FIREBALL.burnPercent + level * FIREBALL.burnPercentPerLevel) * 100)}% do tiro por segundo ` +
     `durante ${FIREBALL.burnSeconds}s (não acumula, só renova)`,
   onda: level => `Arco: ${Math.round(WAVE_ATTACK.baseArcDegrees + (360 - WAVE_ATTACK.baseArcDegrees) * Math.min(1, level / WEAPON_SLOT_UPGRADE_MAX_LEVEL))}°`,
-  // Passivas: mostram o bônus que elas dão à torre, não um número por tiro.
+  // Passivas: mostram o efeito de apoio, não um número por tiro.
   mineracao: (level, weapon) => `Ouro por abate: +${Math.round((PASSIVE.ouro + level * weapon.passivePerLevel) * 100)}%`,
   nucleo: (level, weapon) => `Dano da torre: +${Math.round((PASSIVE.dano + level * weapon.passivePerLevel) * 100)}%`,
-  ventilador: (level, weapon) => `Cadência das armas: +${Math.round((PASSIVE.cadencia + level * weapon.passivePerLevel) * 100)}%`
+  ventilador: (level, weapon) => {
+    const percent = Math.round((PASSIVE.cadencia + level * weapon.passivePerLevel) * 100);
+    return `Cadência ativa: +${percent}% · Dano ativa/summon: −${percent}%`;
+  },
+  arise: (level, weapon) => {
+    const percent = Math.round((PASSIVE.arise + level * weapon.passivePerLevel) * 100);
+    return `Dano summon: +${percent}% · Dano ativa: −${percent}%`;
+  }
 };
 
 // Nome do atributo que cada tipo de passiva melhora (usado na linha "Apoio: +X% de ...").
@@ -123,6 +131,14 @@ function renderRerollButton(game, view, weapon) {
 function weaponSummary(state, weapon) {
   if (weapon.passive) {
     const total = passiveBonus(state, weapon.effect);
+    if (weapon.effect === 'cadencia') {
+      const percent = Math.round(total * 100);
+      return `Não atira · Ativas: +${percent}% cadência · Ativas/summon: −${percent}% dano`;
+    }
+    if (weapon.effect === 'arise') {
+      const percent = Math.round(total * 100);
+      return `Não atira · Summon: +${percent}% dano · Ativas: −${percent}% dano`;
+    }
     return `Não atira · Apoio: +${Math.round(total * 100)}% de ${PASSIVE_EFFECT_LABEL[weapon.effect]} na torre`;
   }
   const shotsPerSecond = 1 / weaponCooldown(state, weapon);

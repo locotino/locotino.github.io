@@ -1,8 +1,8 @@
 // Valores derivados: dano, cadência, custos, DPS. Funções puras sobre o estado.
-// O dano e a cadência já incluem os bônus das armas passivas (Núcleo, Ventilador).
+// O dano e a cadência já incluem os bônus das armas passivas (Núcleo, Arise, Ventilador).
 import { MONEY_PER_KILL, WEAPON_SLOT_UPGRADE_COSTS } from './config.js';
 import { towerDamage } from './progression.js';
-import { damageMultiplier, goldMultiplier, rateMultiplier } from './passives.js';
+import { classDamageMultiplier, damageMultiplier, goldMultiplier, rateMultiplier } from './passives.js';
 
 // Dinheiro por abate já com a Mineração (o prêmio de onda e o chefe são tratados em outro lugar).
 export const moneyPerKill = state => Math.round(MONEY_PER_KILL * goldMultiplier(state));
@@ -15,11 +15,15 @@ export const weaponDamagePercent = weapon =>
 
 export const weaponDamage = (state, weapon) =>
   Math.max(1, Math.round(
-    towerDamage(state.stats.level) * damageMultiplier(state) * weaponDamagePercent(weapon) / 100));
+    towerDamage(state.stats.level) * damageMultiplier(state) * classDamageMultiplier(state, weapon) *
+    weaponDamagePercent(weapon) / 100));
 
-// Cadência: base × rate da arma × melhorias × bônus do Ventilador. Passivas não têm cadência.
-export const weaponCooldown = (state, weapon) =>
-  1 / (state.stats.rate * weapon.rate * (1 + weapon.slotLevel * weapon.ratePerLevel) * rateMultiplier(state));
+// Cadência: o Ventilador acelera só as armas ativas; summons e passivas mantêm seu ritmo.
+export const weaponCooldown = (state, weapon) => {
+  const activeRateMultiplier = weapon.class === 'ativa' ? rateMultiplier(state) : 1;
+  return 1 / (state.stats.rate * weapon.rate *
+    (1 + weapon.slotLevel * weapon.ratePerLevel) * activeRateMultiplier);
+};
 
 // DPS dos últimos 5 segundos (descarta registros antigos do log).
 export const DPS_WINDOW_SECONDS = 5;

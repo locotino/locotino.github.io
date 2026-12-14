@@ -1,7 +1,7 @@
 // Inimigos: vida por onda, criação (um de cada vez, em grupos) e movimento orbital.
 import {
   ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS, MAX_LIVE_TARGETS, MAX_WAVES, ENEMY, BOSS,
-  ARROW_POISON_TICK_INTERVAL_SECONDS
+  ARROW_POISON_TICK_INTERVAL_SECONDS, TRUCK
 } from './config.js';
 
 const waveHpIncrease = wave =>
@@ -115,7 +115,7 @@ export function updateEnemySpawns(state, dt) {
 export function moveTargets(state, dt) {
   const { tower } = state;
   for (const enemy of state.targets) {
-    enemy.theta += enemy.omega * dt;
+    enemy.theta += enemy.omega * (enemy.slowedByTruck ? 1 - TRUCK.slowPercent : 1) * dt;
     enemy.x = tower.x + Math.cos(enemy.theta) * enemy.R;
     enemy.y = tower.y + Math.sin(enemy.theta) * enemy.R;
     enemy.flash = Math.max(0, enemy.flash - dt);

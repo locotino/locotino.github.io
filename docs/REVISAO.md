@@ -43,7 +43,7 @@ Ao abrir o projeto, `npm test` falhava em **todos** os arquivos de teste:
 
 Os testes desatualizados eram consequência das mudanças de balanceamento e de regras, não bugs do jogo: espaço custa R$ 1500 e não 100; as passivas têm `passivePerLevel` diferentes; a onda vencida paga R$ 200 e isso entra no ouro; o chefe ocupa 10 espaços em `aliveTargets`; a Sonic Wave no nível máximo volta; o bumerangue não some no último acerto, volta pela saída ao sul; a Fire Ball dispara a cada ~1,4 s. Cada teste foi ajustado para **ler o valor do `config.js`** em vez de repetir o número. O teste "duas cópias da mesma passiva somam o bônus" deixou de fazer sentido (cada passiva é única) e virou "o sorteio nunca repete uma arma".
 
-Novo: `tests/render.test.mjs` percorre todos os desenhos com um canvas falso (as 7 armas de ataque, as 3 passivas, chefe, veneno, fogo e tela de fim de jogo).
+Novo: `tests/render.test.mjs` percorre todos os desenhos com um canvas falso (as 9 armas de ataque, as 4 passivas, chefe, veneno, fogo e tela de fim de jogo).
 
 Resultado: **61 testes, todos passando.**
 

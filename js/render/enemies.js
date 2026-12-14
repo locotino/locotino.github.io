@@ -16,6 +16,11 @@ export function drawEnemies(ctx, p, targets) {
     }
     ctx.fillStyle = enemy.flash > 0 ? '#fff' : p['--target']; // pisca ao receber dano
     circle(ctx, enemy.x, enemy.y, enemy.r); ctx.fill();
+    if (enemy.slowedByTruck) {
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 2;
+      circle(ctx, enemy.x, enemy.y, enemy.r + 4); ctx.stroke();
+    }
     ctx.fillStyle = enemy.poisonTimeRemaining > 0 ? POISON_GREEN : TARGET_CORE; // verde = envenenado
     circle(ctx, enemy.x, enemy.y, enemy.r * 0.55); ctx.fill();
     ctx.strokeStyle = p['--panel'];

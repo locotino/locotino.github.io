@@ -16,7 +16,7 @@
 // 1. JOGADOR E TORRE
 // ============================================================
 
-// A loja tem WEAPON_SLOT_COUNT espaços. Existem 10 armas (7 de ataque + 3 passivas), então
+// A loja tem WEAPON_SLOT_COUNT espaços. Existem 13 armas (9 de ataque + 4 passivas), então
 // cada partida sorteia só um subconjunto delas.
 export const WEAPON_SLOT_COUNT = 8;
 export const WEAPON_SLOT_PRICE = 1500;
@@ -65,6 +65,7 @@ export const WAVE_CLEAR_REWARD = 200;
 // 2. ARMAS
 // ============================================================
 // Campos de cada arma:
+//   class           categoria; se omitida, recebe 'ativa' ou 'passiva' conforme o tipo da arma
 //   damagePercent   dano em % do DANO BASE DA TORRE (300 = 3× o dano da torre)
 //   damagePerLevel  bônus de dano (fração) por melhoria comprada na loja
 //   rate            multiplicador sobre INITIAL_STATS.rate (tiros por segundo = rate × cadência)
@@ -77,8 +78,7 @@ export const WAVE_CLEAR_REWARD = 200;
 // Rebalanceado em docs/BALANCEAMENTO.md: todas as armas ganham entre ~8× e ~29× de DPS do
 // nível 0 ao 8, e a GATLING deixa de ser a única sem dano por melhoria.
 //
-// passive: true = a arma NÃO atira. Ela só dá suporte (ouro, dano da torre ou cadência das
-// outras). Para elas, o nível da melhoria é o único número que importa:
+// passive: true = a arma NÃO atira. Ela dá suporte às outras armas ou à economia:
 //   bônus = PASSIVE[effect] + passivePerLevel × nível
 // e os campos de tiro simplesmente não existem.
 export const WEAPONS = [
@@ -88,15 +88,21 @@ export const WEAPONS = [
   { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 400, damagePerLevel: 0.525,  rate: 0.3,  ratePerLevel: 0.03, speed: 600,  r: 10, len: 36, w: 20 },
   { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 300, damagePerLevel: 0.325,  rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
   { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 115, damagePerLevel: 0.225, rate: 0.7, ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
-  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', damagePercent: 165, damagePerLevel: 0.225, rate: 0.5, ratePerLevel: 0.1, speed: 380, r: 9, len: 26, w: 14 },
+  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', class: 'summon', damagePercent: 165, damagePerLevel: 0.225, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9,  len: 26, w: 14 },
   { id: 'onda',   nome: 'Sonic Wave',   desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 80, damagePerLevel: 0.325, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
+  { id: 'truck',  nome: 'TRUCK',       desc: 'Tanque orbital que causa dano e lentidão por contato', class: 'summon', damagePercent: 160, damagePerLevel: 0.3, rate: 1.0, ratePerLevel: 0.1 },
+  { id: 'cyclone', nome: 'Cyclone',    desc: 'Dois ciclones giram em sentidos opostos e causam dano por contato', class: 'summon', damagePercent: 100, damagePerLevel: 0.25, rate: 1.0, ratePerLevel: 0.1 },
 
   // ---------- Passivas (não atiram: apoiam a torre e as outras armas) ----------
   { id: 'mineracao', nome: 'Mineração', desc: 'Cada alvo rende mais ouro', passive: true, passivePerLevel: 0.10, effect: 'ouro' },
   { id: 'nucleo',    nome: 'Núcleo',    desc: 'Soma dano na torre (e em todas as armas)', passive: true, passivePerLevel: 0.12, effect: 'dano' },
-  { id: 'ventilador', nome: 'Ventilador', desc: 'Acelera a cadência das outras armas', passive: true, passivePerLevel: 0.10, effect: 'cadencia' }
+  { id: 'ventilador', nome: 'Ventilador', desc: 'Acelera armas ativas e reduz dano ativo e summon', passive: true, passivePerLevel: 0.10, effect: 'cadencia' },
+  { id: 'arise', nome: 'Arise', desc: 'Aumenta o dano summon e reduz o dano das armas ativas', class: 'passiva', passive: true, passivePerLevel: 0.05, effect: 'arise' }
 ];
-WEAPONS.forEach(Object.freeze);
+WEAPONS.forEach(weapon => {
+  if (!weapon.class) weapon.class = weapon.passive ? 'passiva' : 'ativa';
+  Object.freeze(weapon);
+});
 Object.freeze(WEAPONS);
 
 
@@ -104,11 +110,13 @@ Object.freeze(WEAPONS);
 // 3. PASSIVAS
 // ============================================================
 // Bônus (fração) que cada passiva já dá no nível 0, sem nenhuma melhoria.
-// O bônus total é PASSIVE[efeito] + passivePerLevel × nível (passivePerLevel fica em WEAPONS).
+// Ventilador usa o valor para acelerar ativa e reduzir dano ativa/summon. Arise aumenta summon
+// e reduz ativa pelo mesmo valor; os incrementos de ambos ficam nas armas em WEAPONS.
 export const PASSIVE = Object.freeze({
   ouro: 0.1,      // Mineração:  +10% de ouro por abate  (+10% por melhoria)
   dano: 0.15,     // Núcleo:     +15% de dano da torre   (+12% por melhoria)
-  cadencia: 0.1   // Ventilador: +10% de cadência        (+10% por melhoria)
+  cadencia: 0.1,  // Ventilador: +10% cadência ativa e -10% dano ativo/summon (+10% por melhoria)
+  arise: 0.1      // Arise:      +10% summon / -10% ativa (+5%/-5% por melhoria)
 });
 
 
@@ -126,7 +134,11 @@ export const FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL = 0.01;
 // % da vida máxima do alvo aplicado como veneno a cada acerto (acumula).
 export const ARROW_POISON_BASE_MAX_HP_PERCENT = 0.01;
 export const ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL = 0.007; // ponto percentual por melhoria
-export const ARROW_POISON_DURATION_SECONDS = 1;            // renova a cada acerto
+export const ARROW_POISON_DURATION_SECONDS = 1;            // duração no nível 0
+export const ARROW_POISON_LEVEL_7_DURATION_SECONDS = 3;
+export const ARROW_POISON_LEVEL_8_DURATION_SECONDS = 5;    // salto especial no nível máximo
+export const ARROW_POISON_DURATION_PER_LEVEL_SECONDS =
+  (ARROW_POISON_LEVEL_7_DURATION_SECONDS - ARROW_POISON_DURATION_SECONDS) / 7;
 export const ARROW_POISON_TICK_INTERVAL_SECONDS = 1;       // intervalo entre pulsos de dano
 export const ARROW_HOMING_TURN_RATE = 4;                   // quão rápido a flecha corrige a rota
 
@@ -164,6 +176,22 @@ export const WAVE_ATTACK = Object.freeze({
   // Nível máximo: a onda vai até o fim do alcance e VOLTA encolhendo. A volta bate de novo em
   // todo mundo que ela encontrar (mesmo dano), então a arma ganha um segundo golpe de graça.
   returnDamagePercent: 1
+});
+
+// ---------- TRUCK (classe summon) ----------
+export const TRUCK = Object.freeze({
+  orbitRadius: 190,
+  orbitSpeed: 0.25, // rad/s, positivo para girar no mesmo sentido dos alvos
+  radius: 18,
+  slowPercent: 0.8, // lentidão aplicada durante o contato (80%)
+  visualScale: 2
+});
+
+// ---------- Cyclone (dois summons em órbitas opostas) ----------
+export const CYCLONE = Object.freeze({
+  orbitRadius: 190,
+  orbitSpeed: 0.7, // menor que a velocidade base dos alvos (0.9 rad/s)
+  radius: 18
 });
 
 

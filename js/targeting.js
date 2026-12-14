@@ -1,20 +1,26 @@
 // Escolha de alvo e mira com antecipação.
-import { WEAPON_SLOT_UPGRADE_MAX_LEVEL, AIM } from './config.js';
+import { AIM } from './config.js';
 
-// Flecha no nível máximo prioriza alvos que ainda não estão envenenados.
-const prefersUnpoisoned = weapon =>
-  weapon.id === 'flecha' && weapon.slotLevel >= WEAPON_SLOT_UPGRADE_MAX_LEVEL;
+// A Flecha sempre prioriza alvos que ainda não estão envenenados.
+const prefersUnpoisoned = weapon => weapon.id === 'flecha';
 
 // Distância (px) do alvo ao centro da torre.
 export const distanceToTower = (state, enemy) =>
   Math.hypot(enemy.x - state.tower.x, enemy.y - state.tower.y);
 
-// Alvo mais próximo da torre (a flecha no nível máximo evita os já envenenados).
+// A Gatling prefere mais vida; as demais armas preferem o alvo mais próximo.
 export function nearestTarget(state, weapon) {
   const unpoisoned = prefersUnpoisoned(weapon)
     ? state.targets.filter(enemy => enemy.poisonTimeRemaining <= 0)
     : [];
   const candidates = unpoisoned.length ? unpoisoned : state.targets;
+  if (weapon.id === 'fogo') {
+    return candidates.reduce((highest, enemy) =>
+      !highest || enemy.hp > highest.hp ||
+      (enemy.hp === highest.hp && distanceToTower(state, enemy) < distanceToTower(state, highest))
+        ? enemy
+        : highest, null);
+  }
   return candidates.reduce((nearest, enemy) =>
     !nearest || distanceToTower(state, enemy) < distanceToTower(state, nearest) ? enemy : nearest, null);
 }

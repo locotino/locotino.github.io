@@ -7,7 +7,7 @@ import { readPalette } from './render/common.js';
 import { drawGroundGlow, drawBreeze } from './render/ambient.js';
 import { drawTower } from './render/tower.js';
 import { drawEnemies } from './render/enemies.js';
-import { drawShots } from './render/shots.js';
+import { drawShots, drawSummons } from './render/shots.js';
 import { drawCannonMarks, drawFloats, drawGameOver } from './render/overlay.js';
 
 export function createRenderer(canvas) {
@@ -25,6 +25,7 @@ export function createRenderer(canvas) {
       drawCannonMarks(ctx, palette, state.cannonMarks);
     }
     drawEnemies(ctx, palette, state.targets);
+    drawSummons(ctx, palette, state.weapons);
     drawShots(ctx, palette, state.shots);
     drawFloats(ctx, palette, state.floats);
     if (!state.gameOver) drawBreeze(ctx, palette, state); // Ventilador: brisa por cima, bem fraca
