@@ -656,3 +656,27 @@ anterior mostrava o desequilíbrio. Mas **não resolve o salto de nível 8**: Te
 continuam saindo de 113 e 93 para 8.524 e 10.881, porque o salto vem da **mecânica** (Tesla
 passa a acertar todos os alvos; a onda volta e bate duas vezes), não do número. Sonic Wave ainda
 é ~5,5× a Flecha no nível 8.
+
+## 12. Redução global do DPS das armas
+
+Os `damagePercent` de todas as armas de dano foram reduzidos pela metade; o `damagePerLevel` foi
+mantido. A medição abaixo usa DPS teórico contra 1 alvo, torre nível 10, sem passivas e melhorias
+0/8. O cálculo inclui combo da Gatling e fogo da Fire Ball, mas não inclui veneno da Flecha,
+marcas do Canhão nem dano de área.
+
+| Arma | `damagePercent` antes → agora | DPS 0 antes → agora | DPS 8 antes → agora |
+|---|---:|---:|---:|
+| Flecha | 180 → 90 | 226,8 → 113,4 | 1.101,1 → 550,5 |
+| GATLING GUN | 65 → 32,5 | 369,5 → 186,8 | 3.578,8 → 1.789,4 |
+| Canhão | 400 → 200 | 168 → 84 | 1.083,3 → 541,6 |
+| Fire Ball | 300 → 150 | 399 → 199,5 | 2.525 → 1.262,5 |
+| Tesla | 115 → 57,5 | 112,7 → 56 | 568,3 → 283,5 |
+| Bumerangue | 165 → 82,5 | 115,5 → 58 | 582,3 → 290,7 |
+| Sonic Wave | 80 → 40 | 56 → 28 | 362,7 → 181,8 |
+| TRUCK | 160 → 80 | 224 → 112 | 1.371,6 → 685,8 |
+| Cyclone | 100 → 50 | 140 → 70 | 756 → 378 |
+
+Na simulação automática de 600 s, os mesmos três seeds avançaram das ondas **80/46/43** para
+**72/22/31**. Um corte para 25% do dano atual avançou só **56/12/12**, então a redução de 50%
+foi escolhida para baixar o DPS sem travar tanto a progressão. Os resultados da simulação são
+estimativas: a composição aleatória de armas causa variação entre seeds.

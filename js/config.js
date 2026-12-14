@@ -83,15 +83,15 @@ export const WAVE_CLEAR_REWARD = 200;
 // e os campos de tiro simplesmente não existem.
 export const WEAPONS = [
   // ---------- Armas de ataque ----------
-  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 180, damagePerLevel: 0.245, rate: 0.9,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
-  { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 65, damagePerLevel: 0.125,    rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
-  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 400, damagePerLevel: 0.525,  rate: 0.3,  ratePerLevel: 0.03, speed: 600,  r: 10, len: 36, w: 20 },
-  { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 300, damagePerLevel: 0.325,  rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
-  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 115, damagePerLevel: 0.225, rate: 0.7, ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
-  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', class: 'summon', damagePercent: 165, damagePerLevel: 0.225, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9,  len: 26, w: 14 },
-  { id: 'onda',   nome: 'Sonic Wave',   desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 80, damagePerLevel: 0.325, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
-  { id: 'truck',  nome: 'TRUCK',       desc: 'Tanque orbital que causa dano e lentidão por contato', class: 'summon', damagePercent: 160, damagePerLevel: 0.3, rate: 1.0, ratePerLevel: 0.1 },
-  { id: 'cyclone', nome: 'Cyclone',    desc: 'Dois ciclones giram em sentidos opostos e causam dano por contato', class: 'summon', damagePercent: 100, damagePerLevel: 0.25, rate: 1.0, ratePerLevel: 0.1 },
+  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 90,   damagePerLevel: 0.245, rate: 0.9,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
+  { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 32.5, damagePerLevel: 0.125, rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
+  { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 200,  damagePerLevel: 0.525, rate: 0.3,  ratePerLevel: 0.03, speed: 600,  r: 10, len: 36, w: 20 },
+  { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 150,  damagePerLevel: 0.325, rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
+  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 57.5, damagePerLevel: 0.225, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
+  { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', class: 'summon', damagePercent: 82.5, damagePerLevel: 0.225, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9,  len: 26, w: 14 },
+  { id: 'onda',   nome: 'Sonic Wave',  desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 40,   damagePerLevel: 0.325, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
+  { id: 'truck',  nome: 'TRUCK',       desc: 'Tanque orbital que causa dano e lentidão por contato', class: 'summon', damagePercent: 80, damagePerLevel: 0.3, rate: 1.0, ratePerLevel: 0.1 },
+  { id: 'cyclone', nome: 'Cyclone',    desc: 'Dois ciclones giram em sentidos opostos e causam dano por contato', class: 'summon', damagePercent: 50, damagePerLevel: 0.25, rate: 1.0, ratePerLevel: 0.1 },
 
   // ---------- Passivas (não atiram: apoiam a torre e as outras armas) ----------
   { id: 'mineracao', nome: 'Mineração', desc: 'Cada alvo rende mais ouro', passive: true, passivePerLevel: 0.10, effect: 'ouro' },

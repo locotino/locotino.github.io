@@ -115,6 +115,46 @@ test('Flecha prioriza alvos não envenenados desde o nível 0', () => {
   assert.equal(acquireTarget(state, arrow), poisoned, 'sem alvos limpos, continua mirando um alvo');
 });
 
+test('a mira prevê a velocidade real do alvo lento ou parado', () => {
+  const state = { tower: { x: 0, y: 0 } };
+  const weapon = { speed: 100 };
+  const target = { x: 100, y: 0, theta: 0, omega: 1, movementOmega: 0.2, R: 100 };
+  const slowedAim = aimAngle(state, weapon, target);
+  const normalAim = aimAngle(state, weapon, { ...target, movementOmega: 1 });
+  const stationaryAim = aimAngle(state, weapon, { ...target, movementOmega: 0 });
+
+  assert.ok(slowedAim > 0 && slowedAim < normalAim, 'a lentidão reduz a antecipação');
+  assert.ok(Math.abs(stationaryAim) < 1e-9, 'um alvo parado não deve receber antecipação');
+});
+
+test('o projétil acerta um alvo lento usando a velocidade efetiva', () => {
+  const { state } = newGame();
+  equipFree(state, 'canhao');
+  const weapon = state.weapons.find(item => item.id === 'canhao');
+  const enemy = state.targets[0];
+  state.stats.range = 1000;
+  enemy.theta = 0;
+  enemy.R = 205;
+  enemy.x = state.tower.x + enemy.R;
+  enemy.y = state.tower.y;
+  enemy.omega = 1;
+  enemy.movementOmega = 0.2;
+  enemy.slowedByTruck = true;
+  enemy.hp = enemy.maxHp = 1e6;
+  weapon.angle = aimAngle(state, weapon, enemy);
+  weapon.cool = 0;
+
+  const dt = 1 / 60;
+  for (let i = 0; i < 60 && enemy.hp === enemy.maxHp; i++) {
+    moveTargets(state, dt);
+    updateWeapons(state, dt);
+    enemy.slowedByTruck = true;
+    updateShots(state, dt);
+  }
+
+  assert.ok(enemy.hp < enemy.maxHp, 'o projétil deve interceptar o alvo lento');
+});
+
 test('duração do veneno cresce até 3s no nível 7 e 5s no nível 8', () => {
   const { state } = newGame();
   equipFree(state, 'flecha');
@@ -904,6 +944,7 @@ test('onda acerta alvos no arco e cobre o círculo no nível máximo', () => {
       id: index + 100,
       theta,
       omega: 0,
+      movementOmega: 0,
       R: 100,
       x: state.tower.x + Math.cos(theta) * 100,
       y: state.tower.y + Math.sin(theta) * 100,
@@ -1083,6 +1124,7 @@ test('TRUCK invocado orbita, causa dano e reduz a velocidade apenas durante o co
   const thetaBeforeSlow = enemy.theta;
   moveTargets(state, 0.2);
   assertClose(enemy.theta - thetaBeforeSlow, enemy.omega * (1 - TRUCK.slowPercent) * 0.2);
+  assertClose(enemy.movementOmega, enemy.omega * (1 - TRUCK.slowPercent));
 
   weapon.summon.angle = enemy.theta + Math.PI;
   updateWeapons(state, 0);
@@ -1090,6 +1132,7 @@ test('TRUCK invocado orbita, causa dano e reduz a velocidade apenas durante o co
   const thetaBeforeNormal = enemy.theta;
   moveTargets(state, 0.2);
   assertClose(enemy.theta - thetaBeforeNormal, enemy.omega * 0.2);
+  assertClose(enemy.movementOmega, enemy.omega);
 });
 
 test('Cyclone invoca dois ciclones em órbitas opostas e causa dano por contato', () => {

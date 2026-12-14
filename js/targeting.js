@@ -50,9 +50,10 @@ export function acquireTarget(state, weapon) {
 export function aimAngle(state, weapon, enemy) {
   const { tower } = state;
   let px = enemy.x, py = enemy.y;
+  const angularVelocity = Number.isFinite(enemy.movementOmega) ? enemy.movementOmega : enemy.omega;
   for (let i = 0; i < AIM.iterations; i++) {
     const t = Math.hypot(px - tower.x, py - tower.y) / (weapon.lead || weapon.speed);
-    const theta = enemy.theta + enemy.omega * t;
+    const theta = enemy.theta + angularVelocity * t;
     px = tower.x + Math.cos(theta) * enemy.R;
     py = tower.y + Math.sin(theta) * enemy.R;
   }

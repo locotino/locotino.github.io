@@ -24,13 +24,15 @@ function spawnEnemy(state, hp, boss = false, wave = state.stats.wave) {
   const id = state.nextEnemyId++;
   const theta = ENEMY.spawnAngle;
   const radius = boss ? ENEMY.radius * BOSS.radiusScale : ENEMY.radius;
+  const omega = (ENEMY.baseOmega + ((id + 1) % ENEMY.omegaVariants) * ENEMY.omegaStep) *
+    (boss ? BOSS.omegaScale : 1);
   targets.push({
     id,
     x: tower.x + Math.cos(theta) * ENEMY.orbitRadius,
     y: tower.y + Math.sin(theta) * ENEMY.orbitRadius,
     theta,
-    omega: (ENEMY.baseOmega + ((id + 1) % ENEMY.omegaVariants) * ENEMY.omegaStep) *
-      (boss ? BOSS.omegaScale : 1),
+    omega,
+    movementOmega: omega,
     R: ENEMY.orbitRadius,
     r: radius,
     maxHp: hp,
@@ -116,7 +118,8 @@ export function updateEnemySpawns(state, dt) {
 export function moveTargets(state, dt) {
   const { tower } = state;
   for (const enemy of state.targets) {
-    enemy.theta += enemy.omega * (enemy.slowedByTruck ? 1 - TRUCK.slowPercent : 1) * dt;
+    enemy.movementOmega = enemy.omega * (enemy.slowedByTruck ? 1 - TRUCK.slowPercent : 1);
+    enemy.theta += enemy.movementOmega * dt;
     enemy.x = tower.x + Math.cos(enemy.theta) * enemy.R;
     enemy.y = tower.y + Math.sin(enemy.theta) * enemy.R;
     enemy.flash = Math.max(0, enemy.flash - dt);
