@@ -444,6 +444,16 @@ test('cada alvo morto pede o som de morte (a simulação só enfileira)', () => 
   assert.equal(state.sounds.filter(id => id === 'morteAlvo').length, outro ? 2 : 1);
 });
 
+test('disparos de armas ativas enfileiram o efeito sonoro correspondente', () => {
+  const { state } = newGame();
+  equipFree(state, 'flecha');
+  const weapon = state.weapons.find(item => item.id === 'flecha');
+
+  fireWeapon(state, weapon, state.targets[0]);
+
+  assert.deepEqual(state.sounds, ['weapon:flecha']);
+});
+
 test('novo jogo começa com a fila de sons vazia', () => {
   const game = newGame();
   run(game, 2);
@@ -1139,6 +1149,7 @@ test('TRUCK invocado orbita, causa dano e reduz a velocidade apenas durante o co
 
   assert.ok(weapon.damageTotal > 0);
   assert.ok(enemy.hp < hpBefore);
+  assert.ok(state.sounds.includes('weapon:truck'));
   assert.equal(enemy.slowedByTruck, true);
   assert.equal(state.shots.some(shot => shot.type === 'truck'), false);
 
@@ -1180,5 +1191,6 @@ test('Cyclone invoca dois ciclones em órbitas opostas e causa dano por contato'
   assert.ok(CYCLONE.orbitSpeed < enemy.omega, 'os ciclones devem girar mais devagar que os alvos');
   assert.ok(weapon.damageTotal > 0);
   assert.ok(enemy.hp < hpBefore);
+  assert.ok(state.sounds.includes('weapon:cyclone'));
   assert.equal(state.shots.some(shot => shot.type === 'cyclone'), false);
 });

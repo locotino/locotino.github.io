@@ -9,8 +9,16 @@ globalThis.getComputedStyle = () => ({ getPropertyValue: () => '#123456' });
 globalThis.window = { matchMedia: () => ({ addEventListener() {} }) };
 
 const calls = new Set();
+const fillTextCalls = [];
 const gradient = { addColorStop() {} };
-const ctx = new Proxy({}, { get: (_, name) => (...args) => { calls.add(name); return gradient; }, set: () => true });
+const ctx = new Proxy({}, {
+  get: (_, name) => (...args) => {
+    calls.add(name);
+    if (name === 'fillText') fillTextCalls.push(args);
+    return gradient;
+  },
+  set: () => true
+});
 const canvas = { getContext: () => ctx, width: 960, height: 520 };
 
 const { createGame } = await import('../js/game.js');
@@ -69,4 +77,24 @@ test('desenha a cena inteira: armas de ataque, passivas, chefe, veneno, fogo e f
   for (const expected of ['arc', 'fillRect', 'fillText', 'createLinearGradient', 'createRadialGradient', 'quadraticCurveTo', 'ellipse']) {
     assert.ok(calls.has(expected), `o desenho nunca chamou ${expected}`);
   }
+});
+
+test('aviso de preparação aparece centralizado apenas na rodada 0', () => {
+  const game = createGame(SIZE);
+  const renderer = createRenderer(canvas);
+  fillTextCalls.length = 0;
+  renderer.draw(game.state);
+
+  const preparationText = fillTextCalls.filter(([text]) =>
+    text === 'Compre suas armas,' || text === 'inimigos a caminho');
+  assert.deepEqual(preparationText, [
+    ['Compre suas armas,', SIZE.width / 2, SIZE.height / 2 - 13, 468],
+    ['inimigos a caminho', SIZE.width / 2, SIZE.height / 2 + 16, 468]
+  ]);
+
+  game.state.stats.wave = 1;
+  fillTextCalls.length = 0;
+  renderer.draw(game.state);
+  assert.equal(fillTextCalls.some(([text]) => text === 'Compre suas armas,'), false);
+  assert.equal(fillTextCalls.some(([text]) => text === 'inimigos a caminho'), false);
 });

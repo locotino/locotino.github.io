@@ -26,6 +26,29 @@ export function drawFloats(ctx, p, floats) {
   ctx.globalAlpha = 1;
 }
 
+export function drawPreparationMessage(ctx, width, height) {
+  const boxWidth = Math.min(width - 32, 500);
+  const boxHeight = 88;
+  const left = (width - boxWidth) / 2;
+  const top = (height - boxHeight) / 2;
+  const centerY = height / 2;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 14, 24, 0.82)';
+  ctx.fillRect(left, top, boxWidth, boxHeight);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(left, top, boxWidth, boxHeight);
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 23px Trebuchet MS, sans-serif';
+  ctx.fillText('Compre suas armas,', width / 2, centerY - 13, boxWidth - 32);
+  ctx.font = '19px Trebuchet MS, sans-serif';
+  ctx.fillText('inimigos a caminho', width / 2, centerY + 16, boxWidth - 32);
+  ctx.restore();
+}
+
 export function drawGameOver(ctx, width, height, gameWon = false) {
   ctx.fillStyle = 'rgba(0,0,0,.68)';
   ctx.fillRect(0, 0, width, height);

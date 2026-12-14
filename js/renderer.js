@@ -8,7 +8,7 @@ import { drawGroundGlow, drawBreeze } from './render/ambient.js';
 import { drawTower } from './render/tower.js';
 import { drawEnemies } from './render/enemies.js';
 import { drawShots, drawSummons } from './render/shots.js';
-import { drawCannonMarks, drawFloats, drawGameOver } from './render/overlay.js';
+import { drawCannonMarks, drawFloats, drawPreparationMessage, drawGameOver } from './render/overlay.js';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -30,6 +30,7 @@ export function createRenderer(canvas) {
     drawFloats(ctx, palette, state.floats);
     if (!state.gameOver) drawBreeze(ctx, palette, state); // Ventilador: brisa por cima, bem fraca
     if (state.gameOver) drawGameOver(ctx, width, height, state.gameWon);
+    else if (state.stats.wave === 0) drawPreparationMessage(ctx, width, height);
     ctx.globalAlpha = 1;
   }
   return { draw };

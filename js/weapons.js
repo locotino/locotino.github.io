@@ -10,6 +10,11 @@ import { damageTarget } from './combat.js';
 
 const normalizeAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
+function queueWeaponSound(state, weapon) {
+  const sound = `weapon:${weapon.id}`;
+  if (!state.sounds.includes(sound)) state.sounds.push(sound);
+}
+
 // ---------- Como cada arma atira ----------
 
 function updateTruck(state, weapon, dt) {
@@ -25,6 +30,7 @@ function updateTruck(state, weapon, dt) {
     enemy.slowedByTruck = true;
     const cooldown = Math.max(0, (summon.hitCooldowns[enemy.id] || 0) - dt);
     if (cooldown === 0) {
+      queueWeaponSound(state, weapon);
       damageTarget(state, enemy, weaponDamage(state, weapon), weapon);
       hitCooldowns[enemy.id] = weaponCooldown(state, weapon);
     } else {
@@ -50,6 +56,7 @@ function updateCyclone(state, weapon, dt) {
 
     const cooldown = Math.max(0, (hitCooldowns[enemy.id] || 0) - dt);
     if (cooldown === 0) {
+      queueWeaponSound(state, weapon);
       damageTarget(state, enemy, weaponDamage(state, weapon), weapon);
       nextHitCooldowns[enemy.id] = weaponCooldown(state, weapon);
     } else {
@@ -159,6 +166,7 @@ const FIRE_HANDLERS = { onda: fireWave, tesla: fireTesla, bume: fireBoomerang };
 export function fireWeapon(state, weapon, enemy) {
   if (weapon.summon) return;
   (FIRE_HANDLERS[weapon.id] || fireProjectile)(state, weapon, enemy);
+  queueWeaponSound(state, weapon);
 }
 
 // ---------- Laço das armas ----------

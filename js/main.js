@@ -60,7 +60,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Laço do quadro ----------
 function frame() {
-  audio.drain(game.state); // toca os sons que a simulação pediu (morte de alvo)
+  audio.drain(game.state); // toca os sons que a simulação enfileirou
   if (game.state.dirty) { // só redesenha a interface quando algo importante mudou
     ui.refresh();
     if (devTools) devTools.refresh();

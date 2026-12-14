@@ -83,10 +83,10 @@ export const WAVE_CLEAR_REWARD = 200;
 // e os campos de tiro simplesmente não existem.
 export const WEAPONS = [
   // ---------- Armas de ataque ----------
-  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 90,   damagePerLevel: 0.245, rate: 0.9,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
+  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 800,   damagePerLevel: 0.2, rate: 0.8,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
   { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 32.5, damagePerLevel: 0.125, rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
   { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 200,  damagePerLevel: 0.525, rate: 0.3,  ratePerLevel: 0.03, speed: 600,  r: 10, len: 36, w: 20 },
-  { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 150,  damagePerLevel: 0.325, rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
+  { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 130,  damagePerLevel: 0.3, rate: 0.7,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
   { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 57.5, damagePerLevel: 0.225, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
   { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', class: 'summon', damagePercent: 82.5, damagePerLevel: 0.225, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9,  len: 26, w: 14 },
   { id: 'onda',   nome: 'Sonic Wave',  desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 40,   damagePerLevel: 0.325, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
@@ -229,8 +229,8 @@ export const BOSS = Object.freeze({
   baseHp: 99001,          // vida base; soma a mesma curva quartica dos inimigos comuns
   radiusScale: 2.2,       // corpo maior (facilita acertar)
   omegaScale: 0.5,        // gira mais devagar
-  goldReward: 2000,       // recompensa fixa, não afetada pela Mineração
-  armor: 5,               // cada ponto reduz o dano recebido em 5% (25% no total)
+  goldReward: 3000,       // recompensa fixa, não afetada pela Mineração
+  armor: 10,               // cada ponto reduz o dano recebido em 5% (25% no total)
   xpScale: 5,             // XP ao derrotar = XP normal × este valor
   liveTargetsSlots: 10    // ocupa 10 espaços em MAX_LIVE_TARGETS
 });
