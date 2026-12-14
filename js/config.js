@@ -221,14 +221,15 @@ export const ENEMY = Object.freeze({
 // ============================================================
 // 6. CHEFE (BOSS)
 // ============================================================
-// A cada BOSS.everyWaves ondas nasce um alvo especial: vida maior, corpo maior e mais
-// lento, prêmio maior e ocupa BOSS.liveTargetsSlots espaços de alvos vivos (um comum ocupa 1).
+// A cada BOSS.everyWaves ondas nasce um alvo especial, blindado e com recompensa fixa.
+export const ARMOR_DAMAGE_REDUCTION_PER_POINT = 0.05;
 export const BOSS = Object.freeze({
   everyWaves: 10,         // onda 10, 20, 30... tem chefe
   baseHp: 99001,          // vida base; soma a mesma curva quartica dos inimigos comuns
   radiusScale: 2.2,       // corpo maior (facilita acertar)
   omegaScale: 0.5,        // gira mais devagar
-  rewardScale: 8,         // ouro pago ao derrotar = prêmio normal × este valor
+  goldReward: 2000,       // recompensa fixa, não afetada pela Mineração
+  armor: 5,               // cada ponto reduz o dano recebido em 5% (25% no total)
   xpScale: 5,             // XP ao derrotar = XP normal × este valor
   liveTargetsSlots: 10    // ocupa 10 espaços em MAX_LIVE_TARGETS
 });

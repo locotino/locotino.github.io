@@ -36,6 +36,7 @@ function spawnEnemy(state, hp, boss = false, wave = state.stats.wave) {
     maxHp: hp,
     hp,
     boss,
+    armor: boss ? BOSS.armor : 0,
     wave,
     flash: 0,
     poisonPercent: 0,

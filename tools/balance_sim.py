@@ -68,7 +68,8 @@ def load_config(path=CONFIG):
     cfg = {}
     for name in ["WEAPONS", "WEAPON_SLOT_COUNT", "WEAPON_SLOT_PRICE", "STARTING_MONEY", "INITIAL_STATS",
                  "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "MAX_WAVES", "ENEMY_SPAWN_INTERVAL_SECONDS",
-                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY", "BOSS", "WAVE_CLEAR_REWARD", "FIREBALL",
+                 "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY",
+                 "ARMOR_DAMAGE_REDUCTION_PER_POINT", "BOSS", "WAVE_CLEAR_REWARD", "FIREBALL",
                  "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL",
                  "FIRE_REPEAT_HIT_DAMAGE_BASE", "FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL",
                  "ARROW_POISON_BASE_MAX_HP_PERCENT", "ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL",
@@ -143,6 +144,11 @@ def weapon_cooldown(cfg, w, slot_level, mult=1.0):
     return 1 / (cfg["INITIAL_STATS"]["rate"] * mult * w["rate"] * (1 + slot_level * w["ratePerLevel"]))
 
 
+def apply_damage(cfg, target, damage):
+    reduction = min(1.0, max(0.0, target.get("armor", 0) * cfg["ARMOR_DAMAGE_REDUCTION_PER_POINT"]))
+    target["hp"] -= damage * (1 - reduction)
+
+
 def weapon_dps(cfg, w, level, slot_level, enemies=1):
     """DPS teórico de um disparo único (sem overkill, sem tempo de mira)."""
     dmg = weapon_damage(cfg, w, level, slot_level)
@@ -213,6 +219,7 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
     def spawn(hp, boss=False, spawn_wave=None):
         nonlocal next_id
         targets.append({"id": next_id, "hp": hp, "maxHp": hp, "boss": boss,
+                        "armor": cfg["BOSS"]["armor"] if boss else 0,
                         "wave": wave if spawn_wave is None else spawn_wave,
                         "theta": cfg["ENEMY"]["spawnAngle"],
                         "omega": cfg["ENEMY"]["baseOmega"] + ((next_id + 1) % omega_variants) * cfg["ENEMY"]["omegaStep"],
@@ -293,7 +300,7 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
         # veneno
         for tg in list(targets):
             if tg["poison"] > 0:
-                tg["hp"] -= tg["maxHp"] * tg["poison"] * dt
+                apply_damage(cfg, tg, tg["maxHp"] * tg["poison"] * dt)
                 tg["poison"] = max(0.0, tg["poison"] - dt)
         # bônus das passivas equipadas (muda assim que uma é comprada ou melhorada)
         dmg_mult = damage_multiplier(cfg, weapons)
@@ -313,31 +320,31 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
                 n = len(targets) if w["slot_level"] >= cfg["WEAPON_SLOT_UPGRADE_MAX_LEVEL"] else min(len(targets), w["slot_level"] + 1)
                 order = sorted(targets, key=lambda x: x["theta"])
                 for tg in order[:n]:
-                    tg["hp"] -= dmg
+                    apply_damage(cfg, tg, dmg)
             elif wid == "onda":
                 prog = min(1, w["slot_level"] / cfg["WEAPON_SLOT_UPGRADE_MAX_LEVEL"])
                 arc = cfg["WAVE_ATTACK"]["baseArcDegrees"] + (360 - cfg["WAVE_ATTACK"]["baseArcDegrees"]) * prog
                 n = max(1, int(round(len(targets) * arc / 360)))
                 order = sorted(targets, key=lambda x: x["theta"])
                 for tg in order[:n]:
-                    tg["hp"] -= dmg
+                    apply_damage(cfg, tg, dmg)
             elif wid == "bume":
                 n = min(len(targets), 1 + w["slot_level"])
                 order = sorted(targets, key=lambda x: x["theta"])
                 for tg in order[:n]:
-                    tg["hp"] -= dmg
+                    apply_damage(cfg, tg, dmg)
             elif wid == "fogo":
                 tg = min(targets, key=lambda x: x["id"])
                 base = cfg["FIRE_REPEAT_HIT_DAMAGE_BASE"] + w["slot_level"] * cfg["FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL"]
-                tg["hp"] -= dmg * (1 + (w.get("combo", 0)) * base)
+                apply_damage(cfg, tg, dmg * (1 + (w.get("combo", 0)) * base))
                 w["combo"] = w.get("combo", 0) + 1
             elif wid == "flecha":
                 tg = min(targets, key=lambda x: x["id"])
-                tg["hp"] -= dmg
+                apply_damage(cfg, tg, dmg)
                 tg["poison"] += cfg["ARROW_POISON_BASE_MAX_HP_PERCENT"] + w["slot_level"] * cfg["ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL"]
             else:  # canhao / raio
                 tg = min(targets, key=lambda x: x["id"])
-                tg["hp"] -= dmg
+                apply_damage(cfg, tg, dmg)
         # mortes
         for tg in list(targets):
             if tg["hp"] <= 0:
@@ -347,7 +354,7 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
                 # chefe paga e dá mais XP, mas conta como um abate só
                 earned_xp = xp_per_kill(cfg, tg["wave"])
                 if tg.get("boss"):
-                    gold += round(kill_reward * cfg["BOSS"]["rewardScale"])
+                    gold += cfg["BOSS"]["goldReward"]
                     xp += earned_xp * cfg["BOSS"]["xpScale"]
                 else:
                     gold += kill_reward

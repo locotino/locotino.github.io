@@ -519,39 +519,17 @@ R$ 5.700 da melhoria de nível 8 = 13 ondas sem comprar. Baixar a tabela para
 `[100, 200, 400, 800, 1500, 2600, 4200, 6800]` faz o jogador voltar a decidir a cada 1–2 ondas,
 que é o princípio da seção 7.2.
 
-### 9.5 Correção: a economia com o chefe e com a Mineração
-
-A conta de "R$ 425 por onda" da seção 7.3 estava **otimista e incompleta**. O correto:
+### 9.5 Ouro e armadura do chefe
 
 | Fonte | Valor |
 |---|---|
-| Abate comum (`MONEY_PER_KILL`) | R$ 15 |
-| Chefe (`BOSS.rewardScale` 8, a cada `everyWaves` 5) | R$ 120 |
+| Abate comum (`MONEY_PER_KILL`) | R$ 15, multiplicado pela Mineração |
+| Chefe (`BOSS.goldReward`) | R$ 2.000 fixos, sem multiplicador da Mineração |
 | Onda vencida no tempo (`WAVE_CLEAR_REWARD`) | R$ 200 |
 
-Com 15 alvos por onda e um chefe em cada 5 ondas (14 comuns + 1 chefe):
-**R$ 530 na onda com chefe, R$ 425 sem, média R$ 446 por onda** — 5% acima do que eu usei.
-Não muda a conclusão, mas muda o número: a melhoria de nível 8 é **12,8 ondas**, não 13,4.
-
-E a **Mineração** (`PASSIVE.ouro` 0,2 + 0,15 por melhoria) multiplica tudo isso, inclusive o
-chefe, porque `moneyPerKill` já aplica `goldMultiplier`:
-
-| Mineração | Ouro por onda (média) | Melhoria n8 | 8 armas até n8 |
-|---|---:|---:|---:|
-| sem | R$ 446 | 12,8 ondas | 391 ondas |
-| nível 0 (+20%) | R$ 535 | 10,7 ondas | 326 ondas |
-| nível 4 (+80%) | R$ 803 | 7,1 ondas | 217 ondas |
-| nível 8 (+140%) | R$ 1.070 | 5,3 ondas | 163 ondas |
-
-Duas leituras que só aparecem com esse número:
-
-1. **A economia não é frouxa, é desigual.** Sem Mineração o jogador decide a cada ~13 ondas
-   (lento demais); com Mineração no nível 8, a cada ~5 (bom). Ou seja, a Mineração não é "uma
-   passiva a mais": ela é **o que faz a economia funcionar**. Isso a torna obrigatória — e uma
-   escolha obrigatória não é escolha.
-2. **A opção B pode não ser a certa.** Se o problema é "sem Mineração o ritmo trava", a solução
-   pode ser baixar o custo da tabela *ou* baixar o bônus da Mineração para ela virar opcional em
-   vez de obrigatória. São remédios opostos; vale decidir qual jogo você quer antes de mexer.
+O chefe aparece a cada 10 ondas, além dos 15 inimigos comuns. Ele também tem 5 pontos de
+armadura; cada ponto reduz em 5% o dano recebido, então o chefe reduz 25% de todo dano. A
+redução é aplicada no cálculo central de dano, incluindo tiros, summons, veneno e fogo.
 
 ### 9.6 Auditoria do prêmio de R$ 200 (fim de onda)
 

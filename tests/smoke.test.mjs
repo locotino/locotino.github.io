@@ -321,7 +321,7 @@ test('chefe: nasce a cada 10 ondas e aparece primeiro, com vida multiplicada e c
   assert.equal(state.targets.filter(enemy => enemy.boss).length, 1, 'só um chefe por onda');
 });
 
-test('chefe ocupa 10 espaços de alvos vivos e paga mais', () => {
+test('chefe tem armadura, ocupa 10 espaços e paga ouro fixo', () => {
   const game = newGame();
   const { state } = game;
   state.stats.wave = 10;
@@ -338,14 +338,19 @@ test('chefe ocupa 10 espaços de alvos vivos e paga mais', () => {
   assert.equal(liveSlotsUsed(state.targets), ENEMIES_PER_WAVE + BOSS.liveTargetsSlots);
   assert.equal(state.stats.aliveTargets, ENEMIES_PER_WAVE + BOSS.liveTargetsSlots);
 
-  // matar o chefe devolve os 10 espaços e paga o prêmio multiplicado
+  assert.equal(boss.armor, BOSS.armor);
+  const hpBeforeArmorTest = boss.hp;
+  damageTarget(state, boss, 100, null);
+  assert.equal(hpBeforeArmorTest - boss.hp, 75, 'cinco pontos de armadura reduzem o dano em 25%');
+
+  equipFree(state, 'mineracao');
   const gold = state.stats.gold;
   const others = state.targets.length - 1;
-  damageTarget(state, boss, boss.hp + 1, null);
+  damageTarget(state, boss, boss.hp * 2, null);
   assert.equal(state.targets.some(enemy => enemy.boss), false);
   assert.equal(liveSlotsUsed(state.targets), others);
   assert.equal(state.stats.aliveTargets, others);
-  assert.ok(state.stats.gold >= gold + moneyPerKill(state) * BOSS.rewardScale);
+  assert.equal(state.stats.gold, gold + BOSS.goldReward, 'a Mineração não altera o ouro do chefe');
 });
 
 test('chefe vivo conta no limite de alvos vivos (e pode encerrar a partida)', () => {

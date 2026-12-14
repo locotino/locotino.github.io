@@ -1,6 +1,6 @@
 // Dano, mortes e recompensas: é aqui que um alvo recebe dano, morre, paga o jogador e,
 // quando os alvos acabam (ou o limite de abates chega), a onda anda.
-import { BOSS, ENEMIES_PER_WAVE, MAX_WAVES } from './config.js';
+import { ARMOR_DAMAGE_REDUCTION_PER_POINT, BOSS, ENEMIES_PER_WAVE, MAX_WAVES } from './config.js';
 import { moneyPerKill } from './stats.js';
 import { gainXp, xpPerKillAtWave } from './progression.js';
 import { advanceWave, WAVE_END } from './waves.js';
@@ -11,7 +11,8 @@ import { liveSlotsUsed } from './enemies.js';
 //   isPoison      só muda a cor do número flutuante (veneno/fogo aparecem em verde)
 export function damageTarget(state, enemy, rawDamage, sourceWeapon, isPoison = false) {
   if (!state.targets.includes(enemy)) return; // já morreu neste quadro: evita pagar duas vezes
-  const dealt = Math.max(1, Math.round(rawDamage));
+  const armorReduction = Math.min(1, Math.max(0, enemy.armor || 0) * ARMOR_DAMAGE_REDUCTION_PER_POINT);
+  const dealt = Math.max(1, Math.round(rawDamage * (1 - armorReduction)));
   enemy.hp -= dealt;
   enemy.flash = 0.1;
   if (sourceWeapon) {
@@ -38,7 +39,7 @@ function killTarget(state, enemy) {
 // abate só para a próxima onda.
 function payKill(state, enemy) {
   const { stats } = state;
-  const reward = Math.round(moneyPerKill(state) * (enemy.boss ? BOSS.rewardScale : 1));
+  const reward = enemy.boss ? BOSS.goldReward : moneyPerKill(state);
   stats.kills++;
   if (stats.wave < MAX_WAVES) stats.killsTowardNextWave++;
   stats.gold += reward;
