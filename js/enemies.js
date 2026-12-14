@@ -54,7 +54,7 @@ function spawnEnemy(state, hp, boss = false, wave = state.stats.wave) {
 }
 
 // Onda com chefe: múltiplo de BOSS.everyWaves (10, 20, 30...).
-export const isBossWave = wave => BOSS.everyWaves > 0 && wave % BOSS.everyWaves === 0;
+export const isBossWave = wave => wave > 0 && BOSS.everyWaves > 0 && wave % BOSS.everyWaves === 0;
 
 // Inicia uma onda: o primeiro alvo aparece na hora e os demais entram na fila, um a cada
 // ENEMY_SPAWN_INTERVAL_SECONDS. Cada chamada acrescenta um grupo; a fila preserva os grupos

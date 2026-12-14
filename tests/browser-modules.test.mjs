@@ -49,16 +49,16 @@ const { WEAPONS, STARTING_MONEY } = await import('../js/config.js');
 // na lista do próximo e os cliques iam parar no jogo errado.
 const freshDom = () => elements.clear();
 
-// Cartão de uma arma: <article> com [0] botão principal (título, DPS, dica), [1] botão de troca
-// e [2] detalhes. O botão de troca é IRMÃO do principal, nunca filho (acessibilidade).
+// Cartão de arma: <article> com [0] botão principal (título, DPS, dica) e [1] detalhes.
 const cards = () => elements.get('weapons').children;
+const swapButton = () => elements.get('weaponSwapButton');
+const swapStatus = () => elements.get('weaponSwapStatus');
 const PART = {
   main: card => card.children[0],
   title: card => card.children[0].children[0],
   dps: card => card.children[0].children[1],
   hint: card => card.children[0].children[2],
-  reroll: card => card.children[1],
-  details: card => card.children[2]
+  details: card => card.children[1]
 };
 const part = (card, name) => PART[name](card);
 
@@ -163,6 +163,18 @@ test('interface limpa (sem modo dev) esconde os detalhes de cada arma', () => {
   assert.doesNotMatch(elements.get('stat').textContent, /Vida do alvo/);
 });
 
+test('a interface mostra a preparação e a contagem correta para o chefe', () => {
+  freshDom();
+  const game = createGame({ width: 960, height: 520 });
+  const ui = createGameUI(game, { showDetails: false });
+  ui.refresh();
+
+  assert.equal(game.state.stats.wave, 0);
+  assert.equal(game.state.targets.length, 0);
+  assert.match(elements.get('stat').textContent, /Onda: 0\/100 · Tempo: 0:20/);
+  assert.match(elements.get('reward').textContent, /Chefe em 10 ondas/);
+});
+
 
 test('Arise informa o bônus summon e a penalidade ativa no cartão', () => {
   freshDom();
@@ -193,48 +205,65 @@ test('Ventilador informa a cadência ativa e a redução de dano no cartão', ()
 });
 
 
-// Trocas: o botão dentro do cartão roda a arma sem melhorar e sem fechar o cartão.
-test('botão de troca roda a arma e não melhora', () => {
+// A troca só acontece depois de ativar o controle lateral e escolher um espaço ocupado.
+test('botão lateral arma o modo de troca e a arma escolhida é substituída', () => {
   freshDom();
   const game = createGame({ width: 960, height: 520 });
   const ui = createGameUI(game, { showDetails: false });
   game.state.stats.gold = 1e6;
   ui.refresh();
-  const card = cards()[0];
+  const slots = cards();
+  const button = swapButton();
+  assert.equal(button.hidden, true, 'sem armas não existe opção de troca');
+
+  const card = slots[0];
   card.click(); // compra
-  ui.refresh(); // o laço principal faz isso quando state.dirty
-  const weapon = game.state.weaponSlots[0].weapon;
-  assert.ok(weapon);
-  const reroll = part(card, 'reroll');
-  assert.equal(reroll.hidden, false, 'com arma e trocas sobrando o botão aparece');
-  assert.match(reroll.textContent, /Trocar arma \(3\/3\)/);
+  ui.refresh();
+  card.click(); // melhora; trocar deve zerar esse nível depois
+  ui.refresh();
+  assert.equal(game.state.weaponSlots[0].level, 1);
+  assert.equal(button.hidden, false, 'com arma e trocas restantes o controle lateral aparece');
+  assert.match(button.textContent, /Trocar arma \(3\/3\)/);
 
-  const levelBefore = game.state.weaponSlots[0].level;
   const trocasBefore = game.state.weaponRerolls;
-  reroll.click();
-  assert.equal(game.state.weaponRerolls, trocasBefore - 1, 'o clique gasta uma troca');
-  assert.equal(game.state.weaponSlots[0].level, levelBefore, 'trocar não pode melhorar a arma');
-  assert.ok(game.state.weaponSlots[0].weapon, 'o espaço continua com arma');
+  button.click();
+  assert.equal(button.attributes['aria-pressed'], 'true');
+  assert.match(swapStatus().textContent, /clique na arma/i);
+  assert.equal(part(card, 'main').attributes['aria-disabled'], 'false');
 
-  // sem trocas sobrando, o botão some e o cartão não reserva o espaço dele
+  slots[1].click(); // um espaço vazio não deve comprar durante a seleção
+  assert.equal(game.state.weaponSlots[1].weapon, null);
+  assert.equal(game.state.weaponRerolls, trocasBefore);
+  assert.equal(button.attributes['aria-pressed'], 'true', 'a seleção continua ativa');
+  assert.equal(part(slots[1], 'main').attributes['aria-disabled'], 'true');
+
+  button.click(); // o mesmo controle cancela a seleção
+  assert.equal(button.attributes['aria-pressed'], 'false');
+  assert.equal(game.state.weaponSlots[0].level, 1, 'cancelar não altera a arma');
+  button.click();
+  card.click(); // confirma qual espaço trocar
+  assert.equal(game.state.weaponRerolls, trocasBefore - 1, 'o clique gasta uma troca');
+  assert.equal(game.state.weaponSlots[0].level, 0, 'a arma substituta começa no nível 0');
+  assert.ok(game.state.weaponSlots[0].weapon, 'o espaço continua com arma');
+  assert.equal(button.attributes['aria-pressed'], 'false', 'a troca encerra o modo de seleção');
+
+  // Sem trocas restantes, o controle lateral some e o HUD deixa de mostrar o contador.
   game.state.weaponRerolls = 0;
   ui.refresh();
-  assert.equal(part(card, 'reroll').hidden, true, 'esgotadas as trocas, o botão some');
-  assert.equal(card.classList.contains('no-rerolls'), true);
+  assert.equal(button.hidden, true, 'esgotadas as trocas, o controle some');
   assert.doesNotMatch(elements.get('stat').textContent, /Trocas de arma/,
     'sem trocas o HUD não fala mais de trocas');
 
-  // novo jogo devolve o botão
+  // Um novo jogo restaura o controle lateral.
   game.reset();
   game.state.stats.gold = 1e6;
   ui.refresh();
-  cards()[0].click();
+  slots[0].click();
   ui.refresh();
-  assert.equal(part(card, 'reroll').hidden, false, 'novo jogo traz as trocas de volta');
-  assert.equal(card.classList.contains('no-rerolls'), false);
+  assert.equal(button.hidden, false, 'novo jogo traz as trocas de volta');
 });
 
-// Sem botão: o cartão inteiro compra o espaço vazio e melhora a arma; a cor avisa quando dá.
+// O cartão compra o espaço vazio e melhora a arma; a cor avisa quando dá.
 test('clique no cartão compra, melhora e a cor acompanha o dinheiro', () => {
   freshDom();
   const game = createGame({ width: 960, height: 520 });
@@ -283,8 +312,8 @@ test('clique no cartão compra, melhora e a cor acompanha o dinheiro', () => {
   assert.equal(part(slots[0], 'hint').textContent, 'Nível máximo');
 });
 
-// Acessibilidade: o cartão não é "botão", mas tem um botão de verdade; o de troca não fica dentro dele.
-test('cartão: botão principal real, sem botão dentro de botão, e o teclado funciona', () => {
+// Acessibilidade: cartão e troca têm botões separados; a troca não fica dentro do cartão.
+test('cartão e controle lateral têm botões acessíveis separados', () => {
   freshDom();
   const game = createGame({ width: 960, height: 520 });
   const ui = createGameUI(game, { showDetails: false });
@@ -295,8 +324,9 @@ test('cartão: botão principal real, sem botão dentro de botão, e o teclado f
   assert.equal(card.attributes.role, undefined, 'o <article> não finge ser botão');
   assert.equal(card.tabIndex, undefined, 'o foco fica no botão de verdade');
   assert.equal(part(card, 'main').tagName, 'button');
-  assert.equal(part(card, 'reroll').tagName, 'button');
-  assert.ok(!part(card, 'main').children.includes(part(card, 'reroll')), 'botão de troca não pode ficar dentro do principal');
+  assert.equal(card.children.length, 2, 'o cartão não inclui botão de troca');
+  assert.equal(swapButton().tagName, 'button');
+  assert.ok(!card.children.includes(swapButton()), 'o controle de troca fica fora dos cartões');
 
   // Enter/Espaço num <button> geram um "click": aqui simulado no botão principal, que sobe ao cartão.
   part(card, 'main').click();
@@ -304,7 +334,16 @@ test('cartão: botão principal real, sem botão dentro de botão, e o teclado f
   ui.refresh();
   const level = game.state.weaponSlots[0].level;
   part(card, 'main').click();
+  ui.refresh();
   assert.equal(game.state.weaponSlots[0].level, level + 1, 'o botão principal melhora');
+
+  const rerollsBefore = game.state.weaponRerolls;
+  swapButton().click();
+  assert.equal(part(card, 'main').attributes['aria-disabled'], 'false',
+    'uma arma equipada fica selecionável no modo de troca');
+  part(card, 'main').click();
+  assert.equal(game.state.weaponRerolls, rerollsBefore - 1, 'o botão lateral ativa a escolha do cartão');
+  assert.equal(game.state.weaponSlots[0].level, 0);
 
   // o estado "sem dinheiro" é anunciado no botão principal
   game.state.stats.gold = 0;

@@ -18,7 +18,8 @@ import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
   MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
   WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS, MAX_WAVES, WEAPON_REROLLS,
-  WAVE_CLEAR_REWARD, FIREBALL, TESLA_ROD_HEIGHT, BOOMERANG, TRUCK, CYCLONE
+  WAVE_CLEAR_REWARD, PREPARATION_DURATION_SECONDS, WAVE_DURATION_SECONDS,
+  FIREBALL, TESLA_ROD_HEIGHT, BOOMERANG, TRUCK, CYCLONE
 } from '../js/config.js';
 
 // Bônus de UMA melhoria de cada passiva (cada passiva tem o seu valor no config).
@@ -26,7 +27,12 @@ const perLevel = id => WEAPONS.find(weapon => weapon.id === id).passivePerLevel;
 const assertClose = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} !== ${expected}`);
 
 const SIZE = { width: 960, height: 520 };
-const newGame = () => createGame(SIZE);
+// Most simulation tests exercise active combat; preparation has its own focused coverage.
+const newGame = () => {
+  const game = createGame(SIZE);
+  advanceWave(game.state, WAVE_END.TIMEOUT);
+  return game;
+};
 const run = (game, seconds, dt = 1 / 60) => { for (let t = 0; t < seconds; t += dt) game.update(dt); };
 
 function assertSane(state) {
@@ -66,13 +72,31 @@ test('vida de inimigos comuns e chefes segue a curva quartica ate a onda 100', (
 });
 
 test('início da partida', () => {
-  const { state } = newGame();
-  assert.equal(state.targets.length, 1);
-  assert.equal(state.enemySpawnQueue[0].remaining, ENEMIES_PER_WAVE - 1);
-  assert.equal(state.stats.wave, 1);
+  const { state } = createGame(SIZE);
+  assert.equal(state.targets.length, 0);
+  assert.equal(state.enemySpawnQueue.length, 0);
+  assert.equal(state.stats.wave, 0);
+  assert.equal(state.stats.waveTimeRemaining, PREPARATION_DURATION_SECONDS);
   assert.equal(STARTING_MONEY, WEAPON_SLOT_COUNT * WEAPON_SLOT_PRICE);
   assert.equal(state.stats.gold, INITIAL_STATS.gold);
   assert.ok(state.weapons.every(w => !w.on));
+});
+
+test('a preparação dura 20 segundos e inicia a onda 1 sem prêmio de onda', () => {
+  const game = createGame(SIZE);
+  const gold = game.state.stats.gold;
+  for (let frame = 0; frame < PREPARATION_DURATION_SECONDS * 60 - 1; frame++) game.update(1 / 60);
+  assert.equal(game.state.stats.wave, 0);
+  assert.equal(game.state.targets.length, 0);
+
+  game.update(1 / 60);
+  assert.equal(game.state.stats.wave, 1);
+  assert.equal(game.state.waveTimeRemaining, WAVE_DURATION_SECONDS);
+  assert.equal(game.state.targets.length, 1);
+  assert.equal(game.state.enemySpawnQueue[0].remaining, ENEMIES_PER_WAVE - 1);
+  assert.equal(game.state.stats.gold, gold);
+  assert.equal(game.state.stats.wavesCleared, 0);
+  assert.ok(game.state.floats.every(float => float.txt !== 'Tempo esgotado'));
 });
 
 test('inimigos aparecem um por vez no mesmo ponto inicial', () => {
@@ -327,6 +351,7 @@ test('o sorteio da loja nunca repete uma arma (cada passiva é única)', () => {
 });
 
 test('chefe: nasce a cada 10 ondas e aparece primeiro, com vida multiplicada e corpo maior', () => {
+  assert.equal(isBossWave(0), false);
   assert.equal(isBossWave(10), true);
   assert.equal(isBossWave(20), true);
   assert.equal(isBossWave(5), false);

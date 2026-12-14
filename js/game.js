@@ -1,7 +1,7 @@
 // Simulação do jogo. Não toca no DOM: recebe um "dt" e atualiza o estado.
 // A interface (ui.js) e o desenho (renderer.js) só LEEM game.state.
 import { createState } from './state.js';
-import { spawnWave, moveTargets, updateEnemySpawns } from './enemies.js';
+import { moveTargets, updateEnemySpawns } from './enemies.js';
 import { advanceWave, WAVE_END } from './waves.js';
 import { processArrowPoison, processFireBurn, triggerCannonMarks } from './effects.js';
 import { updateWeapons } from './weapons.js';
@@ -52,7 +52,6 @@ export function createGame(size) {
     update: dt => update(game.state, dt),
     reset() {
       game.state = createState(size);
-      spawnWave(game.state);
     },
     actions: {
       buyWeaponSlot: index => buyWeaponSlot(game.state, index),

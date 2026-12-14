@@ -90,12 +90,12 @@ export const WEAPONS = [
   { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 57.5, damagePerLevel: 0.225, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
   { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', class: 'summon', damagePercent: 82.5, damagePerLevel: 0.225, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9,  len: 26, w: 14 },
   { id: 'onda',   nome: 'Sonic Wave',  desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 40,   damagePerLevel: 0.325, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
-  { id: 'truck',  nome: 'TRUCK',       desc: 'Tanque orbital que causa dano e lentidão por contato', class: 'summon', damagePercent: 80, damagePerLevel: 0.3, rate: 1.0, ratePerLevel: 0.1 },
+  { id: 'truck',  nome: 'TRUCK',       desc: 'Tanque orbital que causa dano e lentidão por contato', class: 'summon', damagePercent: 70, damagePerLevel: 0.25, rate: 1.0, ratePerLevel: 0.1 },
   { id: 'cyclone', nome: 'Cyclone',    desc: 'Dois ciclones giram em sentidos opostos e causam dano por contato', class: 'summon', damagePercent: 50, damagePerLevel: 0.25, rate: 1.0, ratePerLevel: 0.1 },
 
   // ---------- Passivas (não atiram: apoiam a torre e as outras armas) ----------
   { id: 'mineracao', nome: 'Mineração', desc: 'Cada alvo rende mais ouro', passive: true, passivePerLevel: 0.10, effect: 'ouro' },
-  { id: 'nucleo',    nome: 'Núcleo',    desc: 'Soma dano na torre (e em todas as armas)', passive: true, passivePerLevel: 0.12, effect: 'dano' },
+  { id: 'nucleo',    nome: 'Núcleo',    desc: 'Soma dano na torre (e em todas as armas)', passive: true, passivePerLevel: 0.10, effect: 'dano' },
   { id: 'ventilador', nome: 'Ventilador', desc: 'Acelera armas ativas e reduz dano ativo e summon', passive: true, passivePerLevel: 0.10, effect: 'cadencia' },
   { id: 'arise', nome: 'Arise', desc: 'Aumenta o dano summon e reduz o dano das armas ativas', class: 'passiva', passive: true, passivePerLevel: 0.05, effect: 'arise' }
 ];
@@ -183,7 +183,7 @@ export const TRUCK = Object.freeze({
   orbitRadius: 190,
   orbitSpeed: 0.25, // rad/s, positivo para girar no mesmo sentido dos alvos
   radius: 18,
-  slowPercent: 0.8, // lentidão aplicada durante o contato (80%)
+  slowPercent: 0.6, // lentidão aplicada durante o contato (80%)
   visualScale: 2
 });
 
@@ -200,6 +200,7 @@ export const CYCLONE = Object.freeze({
 // ============================================================
 export const ENEMIES_PER_WAVE = 15;                // inimigos criados em cada onda
 export const ENEMY_SPAWN_INTERVAL_SECONDS = 0.5;   // intervalo entre aparições
+export const PREPARATION_DURATION_SECONDS = 20;    // preparação antes da onda 1
 export const WAVE_DURATION_SECONDS = 40;           // tempo máximo de cada onda
 export const MAX_WAVES = 100;                       // a última onda termina ao eliminar todos os inimigos
 // A partida termina quando a soma dos "espaços" dos alvos vivos passa disso (ver BOSS).

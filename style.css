@@ -54,13 +54,10 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 .gold{font-weight:700;font-size:1.2rem}
 .stat{width:100%;color:var(--muted);font-size:.9rem}
 
-/* O cartão é compacto (nome + nível, DPS e o preço da melhoria). A descrição, o dano e o efeito
-   especial ficam em .weapon-details e só aparecem no hover (ou no toque, no celular). No modo DEV
-   o ui.js deixa os detalhes sempre visíveis. Não existe botão: o cartão inteiro é o alvo do
-   clique (compra ou melhora), e .ready é a cor que avisa que já dá para clicar. */
-/* Uma linha só, logo abaixo do canvas: 8 colunas iguais que cabem na largura da arena.
-   minmax(0,1fr) impede que o texto force a coluna a crescer e quebre a linha. */
-.weapons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-top:10px;align-items:start}
+/* A grade das armas fica à esquerda e o controle de troca separado à direita. */
+.weapon-shop{display:grid;grid-template-columns:minmax(0,1fr) 126px;gap:10px;margin-top:10px;align-items:center}
+/* 8 colunas iguais em telas largas; minmax(0,1fr) impede que o texto force a grade a crescer. */
+.weapons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;align-items:start}
 /* Cartões da linha única: texto enxuto para caber em ~110px de largura. */
 .weapon b{font-size:.82rem;line-height:1.2;overflow-wrap:anywhere}
 .weapon span{font-size:.78rem}
@@ -85,24 +82,22 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 .weapon .slot-main:focus-visible{outline:none}   /* o foco aparece no cartão inteiro (regra abaixo) */
 /* Texto de ação no lugar do botão: o cartão inteiro é clicável. */
 .weapon .slot-hint{margin-top:6px;font-size:.85rem;font-weight:700;text-align:center;color:var(--muted)}
-/* Botão de troca: pequeno, dentro do cartão, e claramente separado do clique de melhorar. */
-.weapon .slot-reroll{
-  display:block;width:100%;margin-top:6px;padding:4px 6px;font:inherit;font-size:.78rem;font-weight:700;
-  color:var(--ink);background:transparent;border:1px dashed var(--line);border-radius:6px;cursor:pointer;
-  transition:border-color .15s,background .15s;
-}
-.weapon .slot-reroll:hover{border-color:var(--shot);color:var(--shot)}
-.weapon .slot-reroll:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
-/* No cartão compacto o botão de troca fica escondido junto com os detalhes (só no hover/toque). */
-@media (hover:hover){
-  .weapon .slot-reroll{display:none}
-  .weapon:hover .slot-reroll,.weapon:focus-within .slot-reroll{display:block}
-}
-@media (hover:none){
-  .weapon:not(:active) .slot-reroll{display:none}
-}
 .weapon{cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s}
 .weapon.locked{cursor:pointer}
+/* No modo de troca, só os espaços ocupados ficam destacados como opções. */
+.weapon-shop.swap-mode .weapon.swap-target{border:2px solid var(--shot);padding:7px 9px;box-shadow:0 0 0 3px color-mix(in srgb,var(--shot) 22%,transparent)}
+.weapon-shop.swap-mode .weapon.locked{opacity:.35}
+.weapon-swap-control{display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0}
+.weapon-swap-button{
+  width:100%;padding:10px 8px;font:inherit;font-weight:700;color:var(--ink);
+  background:var(--panel);border:1px solid var(--shot);border-radius:8px;cursor:pointer;
+  transition:background .15s,color .15s,box-shadow .15s;
+}
+.weapon-swap-button:hover{background:var(--shot);color:var(--ground)}
+.weapon-swap-button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.weapon-swap-button[aria-pressed="true"]{background:var(--shot);color:var(--ground)}
+.weapon-swap-status{margin:0;color:var(--shot);font-size:.78rem;line-height:1.3;text-align:center}
+.weapon-swap-control [hidden]{display:none}
 /* Cor de sinal: quando dá para comprar/melhorar, o cartão fica destacado (verde) e pulsando de leve. */
 .weapon.ready{border-color:var(--ok);border-width:2px;padding:7px 9px;box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}
 .weapon.ready .slot-hint{color:var(--ok)}
@@ -164,7 +159,7 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 
 /* ---------- Responsivo: o conteúdo desloca para não ficar sob o menu ---------- */
 /* Sem espaço para 8 colunas legíveis: cai para 4 e depois 2 por linha. */
-@media (max-width:900px){
+@media (max-width:1100px){
   .weapons{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media (max-width:600px){

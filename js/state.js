@@ -1,7 +1,8 @@
 // Estado da partida. Tudo que muda durante o jogo vive aqui — nenhum módulo
 // guarda estado próprio, e o config.js nunca é alterado.
 import {
-  WEAPONS, INITIAL_STATS, ENEMY, WEAPON_SLOT_COUNT, WEAPON_REROLLS, WAVE_DURATION_SECONDS
+  WEAPONS, INITIAL_STATS, ENEMY, WEAPON_SLOT_COUNT, WEAPON_REROLLS,
+  PREPARATION_DURATION_SECONDS
 } from './config.js';
 
 function createSummonState(id) {
@@ -53,9 +54,9 @@ export function createState({ width, height }) {
       kills: 0,
       killsTowardNextWave: 0, // abates desde a última onda iniciada por limite de abates
       wavesCleared: 0,        // ondas vencidas (limpas antes do tempo) — cada uma paga WAVE_CLEAR_REWARD
-      wave: 1,
+      wave: 0,
       aliveTargets: 0,        // espaços ocupados pelos alvos vivos (o chefe vale vários)
-      waveTimeRemaining: WAVE_DURATION_SECONDS
+      waveTimeRemaining: PREPARATION_DURATION_SECONDS
     },
 
     // ----- Armas e loja -----

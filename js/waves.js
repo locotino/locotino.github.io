@@ -29,10 +29,12 @@ export function advanceWave(state, reason) {
     return;
   }
 
+  const preparationEnded = stats.wave === 0;
   // Venceu a onda (limpou tudo antes do tempo): paga o prêmio da onda que está terminando.
   // Também paga quando o limite de abates é atingido dentro do tempo: os 15 alvos da onda
   // foram finalizados, mesmo que sobre algum alvo antigo de uma onda anterior no mapa.
-  const wonWave = reason === WAVE_END.CLEARED || reason === WAVE_END.KILL_LIMIT;
+  const wonWave = !preparationEnded &&
+    (reason === WAVE_END.CLEARED || reason === WAVE_END.KILL_LIMIT);
   if (wonWave) {
     stats.gold += WAVE_CLEAR_REWARD;
     stats.wavesCleared++;
@@ -51,7 +53,7 @@ export function advanceWave(state, reason) {
   if (isBossWave(stats.wave)) {
     floats.push({ x: tower.x, y: wonWave ? tower.y - 144 : tower.y - 120, t: 3, txt: 'CHEFE chegando!', boss: true });
   }
-  if (reason === WAVE_END.TIMEOUT) {
+  if (reason === WAVE_END.TIMEOUT && !preparationEnded) {
     floats.push({ x: tower.x, y: tower.y - 72, t: 2, txt: 'Tempo esgotado', gold: true });
   }
 

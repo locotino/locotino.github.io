@@ -57,8 +57,14 @@
     </div>
   </section>
   <canvas id="c" width="960" height="520" aria-label="Torre atirando em alvos móveis ao redor"></canvas>
-  <div class="weapons" id="weapons"></div>
-  <p class="hint">Compre um espaço para sortear uma arma. As armas de ataque atiram sozinhas e antecipam o movimento dos alvos; as passivas (Mineração, Núcleo, Ventilador e Arise) não atiram e dão suporte à torre e às outras armas. Ventilador acelera armas ativas e reduz o dano ativo e summon; Arise fortalece summons e reduz o dano ativo.</p>
+  <div class="weapon-shop" id="weaponShop">
+    <div class="weapons" id="weapons"></div>
+    <aside class="weapon-swap-control" aria-label="Troca de armas">
+      <button id="weaponSwapButton" class="weapon-swap-button" type="button" aria-pressed="false" hidden></button>
+      <p id="weaponSwapStatus" class="weapon-swap-status" aria-live="polite" hidden></p>
+    </aside>
+  </div>
+  <p class="hint">Compre um espaço para sortear uma arma. Para trocar, clique em “Trocar arma” à direita e depois na arma desejada. As armas de ataque atiram sozinhas e antecipam o movimento dos alvos; as passivas (Mineração, Núcleo, Ventilador e Arise) não atiram e dão suporte à torre e às outras armas. Ventilador acelera armas ativas e reduz o dano ativo e summon; Arise fortalece summons e reduz o dano ativo.</p>
 </main>
 
 <script type="module" src="js/main.js"></script>

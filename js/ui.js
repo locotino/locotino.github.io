@@ -62,23 +62,18 @@ const setText = (element, text) => { if (element.textContent !== text) element.t
 // Estrutura (a ordem dos filhos é usada pelos testes):
 //   <article class="weapon weapon-slot">
 //     <button class="slot-main">  <b>título</b> <span>DPS</span> <span>dica de compra/melhoria</span>  </button>
-//     <button class="slot-reroll">trocar arma</button>
 //     <div class="weapon-details">descrição, dano/cadência, efeito especial</div>
 //   </article>
 //
-// Acessibilidade: a ação de comprar/melhorar é um <button> de verdade (.slot-main), então
-// foco, Enter e Espaço funcionam sem código extra. O botão de troca é IRMÃO dele, nunca filho:
-// botão dentro de botão confunde leitores de tela. Para o mouse, o cartão inteiro continua
-// clicável: o clique de qualquer parte (ou o do .slot-main, vindo do teclado) sobe até o
-// <article>, que faz a compra/melhoria. O botão de troca interrompe esse clique.
-function createSlotView(game, weaponsElement, index) {
+// A troca é um modo separado: o jogador ativa o botão ao lado da grade e escolhe aqui o espaço.
+// Fora desse modo, o cartão continua comprando/melhorando como antes.
+function createSlotView(weaponsElement, index, onSlotClick) {
   const root = document.createElement('article');
   root.className = 'weapon weapon-slot';
   const main = document.createElement('button');
   const title = document.createElement('b');
   const dps = document.createElement('span');
   const hint = document.createElement('span');
-  const reroll = document.createElement('button');
   const detailsBox = document.createElement('div');
   const desc = document.createElement('span');
   const bonus = document.createElement('span');
@@ -86,45 +81,19 @@ function createSlotView(game, weaponsElement, index) {
 
   main.type = 'button';
   main.className = 'slot-main';
-  reroll.type = 'button';
-  reroll.className = 'slot-reroll';
   detailsBox.className = 'weapon-details';
   detailsBox.hidden = true; // só abre no hover, no foco ou no toque (e sempre no modo DEV)
   special.className = 'weapon-special-stat';
   dps.className = 'weapon-damage';
   hint.className = 'slot-hint'; // texto de ação (comprar/melhorar)
 
-  // Compra o espaço vazio ou melhora a arma.
-  root.addEventListener('click', () => {
-    const slot = game.state.weaponSlots[index];
-    if (slot.weapon) game.actions.upgradeWeaponSlot(index);
-    else game.actions.buyWeaponSlot(index);
-  });
-  // Trocar não é melhorar: o clique do botão de troca não pode "subir" até o cartão.
-  reroll.addEventListener('click', event => {
-    event.stopPropagation();
-    game.actions.rerollWeaponSlot(index);
-  });
+  root.addEventListener('click', () => onSlotClick(index));
 
   main.append(title, dps, hint);
   detailsBox.append(desc, bonus, special);
-  root.append(main, reroll, detailsBox);
+  root.append(main, detailsBox);
   weaponsElement.appendChild(root);
-  return { root, main, title, dps, hint, reroll, details: detailsBox, desc, bonus, special };
-}
-
-// Botão de troca: só existe quando há arma para trocar e sobra troca.
-function renderRerollButton(game, view, weapon) {
-  const rerollsLeft = game.state.weaponRerolls;
-  const canReroll = Boolean(weapon) && rerollsLeft > 0;
-  view.reroll.hidden = !canReroll;
-  // Com as trocas esgotadas, o cartão não deixa espaço reservado para o botão.
-  view.root.classList.toggle('no-rerolls', rerollsLeft <= 0);
-  if (!canReroll) return;
-  setText(view.reroll, `🔄 Trocar arma (${rerollsLeft}/${WEAPON_REROLLS})`);
-  view.reroll.title = `Roda outra arma no lugar desta. Restam ${rerollsLeft} de ${WEAPON_REROLLS} trocas nesta partida.`;
-  view.reroll.setAttribute('aria-label',
-    `Trocar ${weapon.nome} por outra arma. Restam ${rerollsLeft} de ${WEAPON_REROLLS} trocas.`);
+  return { root, main, title, dps, hint, details: detailsBox, desc, bonus, special };
 }
 
 // Texto de dano/cadência (armas de ataque) ou de apoio (passivas).
@@ -145,7 +114,7 @@ function weaponSummary(state, weapon) {
   return `Dano: ${Math.round(weaponDamagePercent(weapon))}% da torre = ${weaponDamage(state, weapon)} · ${shotsPerSecond.toFixed(2)} tiros/s`;
 }
 
-function renderSlot(game, showDetails, view, slot) {
+function renderSlot(game, showDetails, view, slot, swapMode) {
   const { gold } = game.state.stats;
   const weapon = slot.weapon;
 
@@ -155,16 +124,16 @@ function renderSlot(game, showDetails, view, slot) {
   const affordable = !maxed && gold >= cost;
   view.root.classList.toggle('locked', !weapon);
   view.root.classList.toggle('passive', Boolean(weapon?.passive));
-  view.root.classList.toggle('ready', affordable);
+  view.root.classList.toggle('ready', affordable && !swapMode);
   view.root.classList.toggle('maxed', maxed);
-  view.main.setAttribute('aria-disabled', String(!affordable));
+  view.root.classList.toggle('swap-target', swapMode && Boolean(weapon));
+  view.main.setAttribute('aria-disabled', String(swapMode ? !weapon : !affordable));
   view.dps.hidden = !weapon;
 
   // O modo DEV mostra tudo sempre; para o jogador o cartão fica compacto e abre no hover.
   // Espaço vazio é a exceção: o botão de COMPRAR é o cartão inteiro, então fica sempre visível
   // (esconder os detalhes escondia o botão e a loja ficava sem como comprar).
   view.details.hidden = Boolean(weapon) && !showDetails;
-  renderRerollButton(game, view, weapon);
 
   if (!weapon) { // espaço vazio: só o convite para comprar
     setText(view.title, 'Espaço vazio');
@@ -181,7 +150,7 @@ function renderSlot(game, showDetails, view, slot) {
   setText(view.bonus, weaponSummary(game.state, weapon));
   setText(view.special, specialText);
   view.special.hidden = !specialText;
-  // Sem botão: o cartão inteiro melhora. A dica só diz o preço (ou que acabou).
+  // O cartão continua melhorável pelo clique; a dica só informa o preço (ou o nível máximo).
   setText(view.hint, maxed ? 'Nível máximo' : `Melhorar · R$ ${slotUpgradeCost(slot.level)}`);
 }
 
@@ -196,9 +165,26 @@ export function createGameUI(game, { showDetails = false } = {}) {
   const levelElement = $('towerLevel'), towerDamageElement = $('towerDamage'), xpTextElement = $('xpText');
   const xpBar = $('xpBar'), xpFill = $('xpFill');
   const goldElement = $('gold'), rewardElement = $('reward'), statElement = $('stat'), weaponsElement = $('weapons');
+  const weaponShop = $('weaponShop'), swapButton = $('weaponSwapButton'), swapStatus = $('weaponSwapStatus');
   let lastDpsUpdate = -Infinity;
+  let swapMode = false;
 
-  const slotViews = game.state.weaponSlots.map((_, index) => createSlotView(game, weaponsElement, index));
+  const onSlotClick = index => {
+    const slot = game.state.weaponSlots[index];
+    if (swapMode) {
+      if (!slot?.weapon) return;
+      if (game.actions.rerollWeaponSlot(index)) swapMode = false;
+      refresh();
+      return;
+    }
+    if (slot.weapon) game.actions.upgradeWeaponSlot(index);
+    else game.actions.buyWeaponSlot(index);
+  };
+  const slotViews = game.state.weaponSlots.map((_, index) => createSlotView(weaponsElement, index, onSlotClick));
+  swapButton.addEventListener('click', () => {
+    swapMode = !swapMode;
+    refresh();
+  });
 
   // Barra de experiência e dano base da torre.
   function renderTowerLevel(state) {
@@ -229,7 +215,7 @@ export function createGameUI(game, { showDetails = false } = {}) {
       `${ENEMY.hpGrowthAmount.toLocaleString('pt-BR')} × ((onda - 1) / 100)^4)`;
     // Onda de chefe: o jogador vê antes de o chefe nascer.
     const nextBoss = BOSS.everyWaves - (stats.wave % BOSS.everyWaves);
-    const bossText = stats.wave % BOSS.everyWaves === 0
+    const bossText = stats.wave > 0 && stats.wave % BOSS.everyWaves === 0
       ? ' · ONDA DE CHEFE'
       : ` · Chefe em ${nextBoss} onda${nextBoss > 1 ? 's' : ''}`;
     const timeText = stats.wave >= MAX_WAVES
@@ -249,10 +235,27 @@ export function createGameUI(game, { showDetails = false } = {}) {
     renderTowerLevel(game.state);
   }
 
+  function renderSwapControl(state) {
+    const canSwap = state.weaponRerolls > 0 && state.weaponSlots.some(slot => slot.weapon);
+    if (!canSwap) swapMode = false;
+    swapButton.hidden = !canSwap;
+    swapButton.disabled = !canSwap;
+    swapButton.setAttribute('aria-pressed', String(swapMode));
+    swapButton.setAttribute('aria-label', swapMode
+      ? 'Cancelar troca de arma'
+      : `Escolher uma arma para trocar. Restam ${state.weaponRerolls} de ${WEAPON_REROLLS} trocas.`);
+    setText(swapButton, swapMode ? 'Cancelar troca' : `🔄 Trocar arma (${state.weaponRerolls}/${WEAPON_REROLLS})`);
+    setText(swapStatus, swapMode ? 'Modo de troca: clique na arma que deseja substituir.' : '');
+    swapStatus.hidden = !swapMode;
+    weaponShop.classList.toggle('swap-mode', swapMode);
+  }
+
   // Redesenho completo, chamado quando algo importante muda (state.dirty).
   function refresh() {
     renderHud();
-    game.state.weaponSlots.forEach((slot, index) => renderSlot(game, showDetails, slotViews[index], slot));
+    renderSwapControl(game.state);
+    game.state.weaponSlots.forEach((slot, index) =>
+      renderSlot(game, showDetails, slotViews[index], slot, swapMode));
     lastDpsUpdate = -Infinity;
   }
 
