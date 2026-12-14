@@ -2,14 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../js/game.js';
-import { growth, isBossWave, liveSlotsOf, liveSlotsUsed, spawnWave, waveHpFor } from '../js/enemies.js';
-import { towerDamage, xpToNextLevel, gainXp } from '../js/progression.js';
+import { bossHpFor, isBossWave, liveSlotsOf, liveSlotsUsed, spawnWave, waveHpFor } from '../js/enemies.js';
+import { towerDamage, xpToNextLevel, xpPerKillAtWave, gainXp } from '../js/progression.js';
 import { moneyPerKill, weaponCooldown, weaponDamage } from '../js/stats.js';
 import { damageMultiplier, goldMultiplier, rateMultiplier } from '../js/passives.js';
 import { assignWeaponToSlot, upgradeWeaponSlot, buyWeaponSlot, rerollWeaponSlot } from '../js/shop.js';
 import { updateShots } from '../js/projectiles.js';
 import { fireWeapon, updateWeapons } from '../js/weapons.js';
-import { advanceWave, WAVE_END } from '../js/waves.js';
 import { aimAngle } from '../js/targeting.js';
 import { advanceWave, WAVE_END } from '../js/waves.js';
 import { damageTarget } from '../js/combat.js';
@@ -18,12 +17,13 @@ import { addGold, addTargetHealth, equipFree, levelUpTower } from '../js/dev.js'
 import {
   WEAPONS, INITIAL_STATS, ENEMY, STARTING_MONEY, WEAPON_SLOT_COUNT, WEAPON_SLOT_PRICE,
   MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
-  WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS, WEAPON_REROLLS,
-  WAVE_CLEAR_REWARD, FIREBALL, TESLA_ROD_HEIGHT
+  WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS, MAX_WAVES, WEAPON_REROLLS,
+  WAVE_CLEAR_REWARD, FIREBALL, TESLA_ROD_HEIGHT, BOOMERANG
 } from '../js/config.js';
 
-// Bônus de uma melhoria nas passivas (todas usam o mesmo valor hoje; o teste confere o número real).
-const PASSIVE_PER_LEVEL = WEAPONS.find(weapon => weapon.passive).passivePerLevel;
+// Bônus de UMA melhoria de cada passiva (cada passiva tem o seu valor no config).
+const perLevel = id => WEAPONS.find(weapon => weapon.id === id).passivePerLevel;
+const assertClose = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} !== ${expected}`);
 
 const SIZE = { width: 960, height: 520 };
 const newGame = () => createGame(SIZE);
@@ -35,7 +35,7 @@ function assertSane(state) {
     assert.ok(e.hp > 0, 'alvo morto ainda na lista');
   }
   for (const s of state.shots) if (s.type !== 'tesla') assert.ok(Number.isFinite(s.x) && Number.isFinite(s.y), 'projétil inválido');
-  assert.equal(state.stats.aliveTargets, state.targets.length);
+  assert.equal(state.stats.aliveTargets, liveSlotsUsed(state.targets)); // o chefe ocupa vários espaços
 }
 
 test('config não é alterado pelo jogo', () => {
@@ -45,14 +45,15 @@ test('config não é alterado pelo jogo', () => {
   assert.equal(JSON.stringify([WEAPONS, INITIAL_STATS]), before);
 });
 
-test('vida dos alvos cresce a cada onda: linear + composta (valores vêm do config)', () => {
-  const g = ENEMY.hpGrowthPerWave;
-  const lin = ENEMY.hpGrowthLinearPerWave;
-  assert.equal(growth(1), 1);
-  assert.ok(Math.abs(growth(2) - (1 + lin) * (1 + g)) < 1e-12);
-  assert.equal(waveHpFor(1), ENEMY.baseHp);
-  assert.equal(waveHpFor(5), Math.round(ENEMY.baseHp * (1 + lin * 4) * (1 + g) ** 4));
-  assert.ok(waveHpFor(2) > waveHpFor(1));
+test('vida de inimigos comuns e chefes segue a curva quartica ate a onda 100', () => {
+  const increaseAtWave100 = ENEMY.hpGrowthAmount * (99 / 100) ** 4;
+  assert.equal(waveHpFor(1), 200);
+  assert.equal(waveHpFor(10), 1499);
+  assert.equal(waveHpFor(100), Math.round(200 + increaseAtWave100));
+  assert.equal(bossHpFor(1), 99001);
+  assert.equal(bossHpFor(10), 100300);
+  assert.equal(bossHpFor(100), Math.round(99001 + increaseAtWave100));
+  assert.ok(waveHpFor(5) > waveHpFor(1));
 });
 
 test('início da partida', () => {
@@ -70,7 +71,7 @@ test('inimigos aparecem um por vez no mesmo ponto inicial', () => {
   const { state } = game;
   const initialPosition = { x: state.targets[0].x, y: state.targets[0].y };
 
-  game.update(1);
+  game.update(ENEMY_SPAWN_INTERVAL_SECONDS);
 
   assert.equal(state.targets.length, 2);
   assert.equal(state.targets[1].x, initialPosition.x);
@@ -111,7 +112,8 @@ test('recompensa é paga uma vez por morte', () => {
   state.stats.level = 300; // torre forte: mata rápido, inclusive vários alvos por choque
   run(game, 30);
   assert.ok(state.stats.kills > 0);
-  assert.equal(state.stats.gold, INITIAL_STATS.gold + state.stats.kills * moneyPerKill(state));
+  const waveRewards = state.stats.wavesCleared * WAVE_CLEAR_REWARD; // ondas vencidas pagam à parte
+  assert.equal(state.stats.gold, INITIAL_STATS.gold + state.stats.kills * moneyPerKill(state) + waveRewards);
   assert.equal(moneyPerKill(state), MONEY_PER_KILL, 'sem Mineração, o prêmio é o do config');
 });
 
@@ -121,6 +123,7 @@ test('as três passivas existem na pool e não atiram', () => {
   const game = newGame();
   const { state } = game;
   state.stats.level = 100;
+  equipFree(state, 'raio'); // uma arma de ataque, para haver mortes
   for (const passive of passives) equipFree(state, passive.id);
   run(game, 30);
   for (const passive of passives) {
@@ -140,7 +143,7 @@ test('Mineração aumenta o ouro por abate', () => {
   assert.equal(goldMultiplier(state), 1 + PASSIVE.ouro);
   assert.equal(moneyPerKill(state), expected);
   upgradeWeaponSlot(state, 0);
-  assert.equal(moneyPerKill(state), Math.round(MONEY_PER_KILL * (1 + PASSIVE.ouro + PASSIVE_PER_LEVEL)));
+  assert.equal(moneyPerKill(state), Math.round(MONEY_PER_KILL * (1 + PASSIVE.ouro + perLevel('mineracao'))));
   // uma morte paga exatamente o prêmio mostrado
   const gold = state.stats.gold;
   damageTarget(state, state.targets[0], 1e12, null);
@@ -155,9 +158,9 @@ test('Núcleo aumenta o dano da torre e o de todas as armas', () => {
   assert.equal(damageMultiplier(state), 1 + PASSIVE.dano);
   assert.equal(weaponDamage(state, attacker), Math.max(1, Math.round(before * (1 + PASSIVE.dano))));
   upgradeWeaponSlot(state, 0);
-  assert.equal(damageMultiplier(state), 1 + PASSIVE.dano + PASSIVE_PER_LEVEL);
+  assertClose(damageMultiplier(state), 1 + PASSIVE.dano + perLevel('nucleo'));
   assert.equal(weaponDamage(state, { ...attacker, slotLevel: 0 }),
-    Math.max(1, Math.round(towerDamage(state.stats.level) * (1 + PASSIVE.dano + PASSIVE_PER_LEVEL)
+    Math.max(1, Math.round(towerDamage(state.stats.level) * (1 + PASSIVE.dano + perLevel('nucleo'))
       * attacker.damagePercent / 100)));
 });
 
@@ -168,43 +171,51 @@ test('Ventilador acelera a cadência das outras armas (e não a própria)', () =
   equipFree(state, 'ventilador');
   assert.equal(rateMultiplier(state), 1 + PASSIVE.cadencia);
   assert.ok(weaponCooldown(state, attacker) < before);
-  assert.equal(weaponCooldown(state, attacker), before / (1 + PASSIVE.cadencia));
+  assertClose(weaponCooldown(state, attacker), before / (1 + PASSIVE.cadencia));
 });
 
-test('duas cópias da mesma passiva somam o bônus', () => {
+test('o sorteio da loja nunca repete uma arma (cada passiva é única)', () => {
   const { state } = newGame();
-  const passive = state.weapons.find(weapon => weapon.effect === 'dano');
-  equipFree(state, passive.id);
-  assert.equal(damageMultiplier(state), 1 + PASSIVE.dano);
-  // cópia extra no segundo espaço, como se tivesse caído de novo na loja
-  assignWeaponToSlot(state, state.weaponSlots[1], { ...passive, on: false, slotLevel: 0 });
-  assert.equal(damageMultiplier(state), 1 + 2 * PASSIVE.dano);
+  addGold(state, 1e6);
+  for (let i = 0; i < WEAPON_SLOT_COUNT; i++) buyWeaponSlot(state, i);
+  const ids = state.weaponSlots.map(slot => slot.weapon.id);
+  assert.equal(new Set(ids).size, WEAPON_SLOT_COUNT, `armas repetidas: ${ids}`);
+  // com a mesma passiva só uma vez, o bônus é o de um único exemplar
+  const nucleo = state.weapons.find(weapon => weapon.id === 'nucleo');
+  const expected = nucleo.on ? 1 + PASSIVE.dano : 1;
+  assertClose(damageMultiplier(state), expected);
 });
 
-
-test('chefe: nasce a cada 5 ondas, com vida multiplicada e corpo maior', () => {
-  assert.equal(isBossWave(5), true);
+test('chefe: nasce a cada 10 ondas e aparece primeiro, com vida multiplicada e corpo maior', () => {
   assert.equal(isBossWave(10), true);
-  assert.equal(isBossWave(4), false);
-  assert.equal(isBossWave(6), false);
+  assert.equal(isBossWave(20), true);
+  assert.equal(isBossWave(5), false);
+  assert.equal(isBossWave(9), false);
+  assert.equal(isBossWave(11), false);
 
   const game = newGame();
   const { state } = game;
-  state.stats.wave = 5;
-  state.waveHp = waveHpFor(5);
+  state.stats.wave = 10;
+  state.waveHp = waveHpFor(10);
   state.enemySpawnQueue = [];
+  state.targets = [];
   spawnWave(state);
-  // a fila tem os 15 comuns e, no fim, 1 chefe
-  const bossBatch = state.enemySpawnQueue.at(-1);
-  assert.equal(bossBatch.boss, true);
-  assert.equal(bossBatch.remaining, 1);
-  assert.equal(bossBatch.hp, Math.round(waveHpFor(5) * BOSS.hpScale));
+  assert.equal(state.targets[0].boss, true, 'o chefe aparece antes dos inimigos comuns');
+  assert.equal(state.enemySpawnQueue[0].boss, undefined);
+  assert.equal(state.enemySpawnQueue[0].remaining, ENEMIES_PER_WAVE);
 
-  // deixa a onda inteira nascer (15 comuns + chefe)
+  const queuedGame = newGame();
+  queuedGame.state.stats.wave = 10;
+  queuedGame.state.waveHp = waveHpFor(10);
+  spawnWave(queuedGame.state);
+  assert.equal(queuedGame.state.enemySpawnQueue[1].boss, true, 'chefe vem antes dos comuns da onda nova');
+  assert.equal(queuedGame.state.enemySpawnQueue[2].boss, undefined);
+
+  // deixa a onda inteira nascer (1 chefe + 15 comuns)
   run(game, ENEMY_SPAWN_INTERVAL_SECONDS * (ENEMIES_PER_WAVE + 2));
   const boss = state.targets.find(enemy => enemy.boss);
   assert.ok(boss, 'o chefe deveria ter nascido');
-  assert.equal(boss.maxHp, Math.round(waveHpFor(5) * BOSS.hpScale));
+  assert.equal(boss.maxHp, bossHpFor(10));
   assert.equal(boss.r, ENEMY.radius * BOSS.radiusScale);
   assert.ok(boss.omega < ENEMY.baseOmega, 'o chefe gira mais devagar');
   assert.equal(state.targets.filter(enemy => enemy.boss).length, 1, 'só um chefe por onda');
@@ -213,8 +224,8 @@ test('chefe: nasce a cada 5 ondas, com vida multiplicada e corpo maior', () => {
 test('chefe ocupa 10 espaços de alvos vivos e paga mais', () => {
   const game = newGame();
   const { state } = game;
-  state.stats.wave = 5;
-  state.waveHp = waveHpFor(5);
+  state.stats.wave = 10;
+  state.waveHp = waveHpFor(10);
   state.enemySpawnQueue = [];
   state.targets = [];
   spawnWave(state);
@@ -297,10 +308,8 @@ test('trocas de arma: 3 por partida, sem custo, e a nova pode ser a mesma', () =
   state.weaponSlots[0].weapon.slotLevel = 5;
   state.weaponSlots[0].level = 5;
   const antes = state.weaponSlots[0].weapon.id;
-  // coloca todas as outras como "já equipadas" em espaços reservados para sobrar só ela
-  const reservados = state.weaponSlots.slice(1);
-  const outras = state.weapons.filter(w => w.id !== antes);
-  outras.forEach((w, i) => { w.on = true; reservados[i].weapon = w; });
+  // marca todas as outras como "já equipadas" para sobrar só ela no sorteio
+  state.weapons.filter(w => w.id !== antes).forEach(w => { w.on = true; });
   assert.equal(rerollWeaponSlot(state, 0), true);
   assert.equal(state.weaponSlots[0].weapon.id, antes, 'sorteio com só uma opção devolve a mesma arma');
   assert.equal(state.weaponSlots[0].level, 0, 'a arma que volta recomeça no nível 0');
@@ -507,6 +516,49 @@ test('finalizar os 15 alvos da onda dentro do tempo paga o prêmio (limite de ab
   assert.equal(state.stats.wave, wave + 1);
 });
 
+test('a onda 100 encerra em vitória somente quando todos os inimigos morrerem', () => {
+  const { state } = newGame();
+  state.stats.wave = MAX_WAVES;
+  const enemies = [
+    { id: 1001, x: 0, y: 0, r: 20, hp: 1 },
+    { id: 1002, x: 0, y: 0, r: 20, hp: 1 }
+  ];
+  state.targets = enemies;
+  state.enemySpawnQueue = [{ remaining: 1, hp: 1, cooldown: 1 }];
+  state.stats.aliveTargets = enemies.length;
+  const gold = state.stats.gold;
+  // O array do teste é o mesmo que o jogo usa: matar o primeiro alvo o remove daqui.
+  const [first, second] = enemies;
+
+  damageTarget(state, first, 1, null);
+  assert.equal(state.gameOver, false, 'a fila ainda contém inimigos que vão surgir');
+
+  state.enemySpawnQueue = [];
+  damageTarget(state, second, 1, null);
+  assert.equal(state.gameOver, true);
+  assert.equal(state.gameWon, true);
+  assert.equal(state.stats.wave, MAX_WAVES, 'a partida não avança para a onda 101');
+  assert.equal(state.stats.gold, gold + 2 * MONEY_PER_KILL + WAVE_CLEAR_REWARD);
+  advanceWave(state, WAVE_END.CLEARED);
+  assert.equal(state.stats.gold, gold + 2 * MONEY_PER_KILL + WAVE_CLEAR_REWARD, 'a vitória só paga uma vez');
+});
+
+test('a onda 100 não avança por tempo ou limite de abates', () => {
+  const game = newGame();
+  const { state } = game;
+  state.stats.wave = MAX_WAVES;
+  state.stats.waveTimeRemaining = 0;
+  const queue = state.enemySpawnQueue;
+
+  advanceWave(state, WAVE_END.TIMEOUT);
+  advanceWave(state, WAVE_END.KILL_LIMIT);
+  game.update(0.1);
+
+  assert.equal(state.stats.wave, MAX_WAVES);
+  assert.equal(state.enemySpawnQueue, queue);
+  assert.equal(state.gameOver, false);
+});
+
 test('matar o último alvo da onda paga o prêmio de verdade', () => {
   const game = newGame();
   const { state } = game;
@@ -552,8 +604,8 @@ test('limpar a onda inicia outra e descarta tiros de raio', () => {
   const game = newGame();
   const { state } = game;
   equipFree(state, 'raio');
-  state.stats.level = 50000; // dano enorme: limpa a onda de uma vez
-  run(game, 20);
+  state.stats.level = 50000; // dano enorme: cada tiro mata um alvo
+  run(game, 40);              // 15 abates com a cadência da Fire Ball levam ~21 s
   assert.ok(state.stats.wave > 1);
   assertSane(state);
 });
@@ -625,6 +677,34 @@ test('XP necessário segue a curva do config', () => {
   assert.equal(xpToNextLevel(3), Math.round(TOWER_XP.firstLevel * TOWER_XP.growth ** 2));
 });
 
+test('XP por abate cresce com as ondas e a torre para no nível máximo', () => {
+  assert.equal(TOWER.maxLevel, 200);
+  assert.equal(towerDamage(250), towerDamage(TOWER.maxLevel));
+  assert.equal(xpPerKillAtWave(1), TOWER_XP.perKill);
+  assert.ok(xpPerKillAtWave(100) > xpPerKillAtWave(50));
+
+  let totalXp = 0;
+  for (let wave = 1; wave <= MAX_WAVES; wave++) {
+    const xpPerKill = xpPerKillAtWave(wave);
+    totalXp += ENEMIES_PER_WAVE * xpPerKill;
+    if (wave % BOSS.everyWaves === 0) totalXp += xpPerKill * BOSS.xpScale;
+  }
+  let level = 1;
+  while (level < TOWER.maxLevel && totalXp >= xpToNextLevel(level)) {
+    totalXp -= xpToNextLevel(level++);
+  }
+  assert.equal(level, TOWER.maxLevel, 'XP dos inimigos das 100 ondas alcança o nível máximo');
+
+  const { state } = newGame();
+  state.stats.level = TOWER.maxLevel - 1;
+  gainXp(state, xpToNextLevel(state.stats.level) * 2);
+  assert.equal(state.stats.level, TOWER.maxLevel);
+  assert.equal(state.stats.xp, 0, 'XP excedente é descartado no nível máximo');
+  gainXp(state, 100000);
+  assert.equal(state.stats.level, TOWER.maxLevel);
+  assert.equal(state.stats.xp, 0);
+});
+
 test('dano da arma = dano da torre × porcentagem × melhorias', () => {
   const { state } = newGame();
   for (const weapon of state.weapons) {
@@ -646,10 +726,11 @@ test('dobrar a porcentagem da arma dobra o dano (balanceamento por um número s�
 
 test('subir de nível aumenta o dano de todas as armas', () => {
   const { state } = newGame();
-  const before = state.weapons.map(w => weaponDamage(state, w));
+  const attackers = state.weapons.filter(w => !w.passive); // passivas não causam dano
+  const before = attackers.map(w => weaponDamage(state, w));
   levelUpTower(state);
   assert.equal(state.stats.level, 2);
-  state.weapons.forEach((w, i) => assert.ok(weaponDamage(state, w) > before[i], w.id));
+  attackers.forEach((w, i) => assert.ok(weaponDamage(state, w) > before[i], w.id));
 });
 
 test('bumerangue orbita a torre, atinge qualquer alvo e usa melhorias como colisões extras', () => {
@@ -684,8 +765,9 @@ test('bumerangue orbita a torre, atinge qualquer alvo e usa melhorias como colis
   target.y = state.tower.y + radius * Math.sin(0.1);
   target.hp = target.maxHp = 1000;
 
+  const boomerangDamage = weaponDamage(state, weapon); // nível de melhoria 1
   updateShots(state, 0.1);
-  assert.equal(target.hp, 890);
+  assert.equal(target.hp, 1000 - boomerangDamage);
   assert.equal(shot.hitsRemaining, 1);
   assert.ok(state.shots.includes(shot));
   assert.ok(Math.abs(Math.hypot(shot.x - state.tower.x, shot.y - state.tower.y) - radius) < 1e-9);
@@ -697,9 +779,12 @@ test('bumerangue orbita a torre, atinge qualquer alvo e usa melhorias como colis
   nextTarget.x = state.tower.x + radius * Math.cos(0.28);
   nextTarget.y = state.tower.y + radius * Math.sin(0.28);
   updateShots(state, 0.18);
-  assert.equal(nextTarget.hp, 890);
+  assert.equal(nextTarget.hp, 1000 - boomerangDamage);
   assert.equal(shot.hitsRemaining, 0);
-  assert.ok(!state.shots.includes(shot));
+  // Sem acertos restantes o bumerangue não some na hora: volta para a saída ao sul e some lá.
+  assert.ok(state.shots.includes(shot), 'ainda está voando de volta');
+  for (let i = 0; i < 50 && state.shots.includes(shot); i++) updateShots(state, 0.1);
+  assert.ok(!state.shots.includes(shot), 'deveria chegar à saída e desaparecer');
 });
 
 test('onda acerta alvos no arco e cobre o círculo no nível máximo', () => {
@@ -761,8 +846,9 @@ test('onda acerta alvos no arco e cobre o círculo no nível máximo', () => {
   state.stats.aliveTargets = state.targets.length;
   updateShots(state, 0.01);
   assert.ok(lateTarget.hp < 1000);
-  updateShots(state, 0.1);
-  assert.equal(state.shots.length, 0);
+  // No nível máximo a onda não some no fim do alcance: ela volta encolhendo e só depois desaparece.
+  for (let i = 0; i < 20 && state.shots.length > 0; i++) updateShots(state, 0.25);
+  assert.equal(state.shots.length, 0, 'a onda deveria ir, voltar e desaparecer');
 });
 
 test('gainXp sobe vários níveis de uma vez e guarda o excedente', () => {
@@ -777,17 +863,13 @@ test('gainXp sobe vários níveis de uma vez e guarda o excedente', () => {
 test('cada alvo destruído dá XP e dinheiro; o XP só vem de mortes', () => {
   const game = newGame();
   const { state } = game;
-  equipFree(state, 'raio');
-  state.stats.level = 1000;
-  const startLevel = state.stats.level;
+  const firstWaveEnemy = state.targets[0];
   run(game, 0.01);
   assert.equal(state.stats.kills === 0 ? state.stats.xp : -1, 0, 'sem mortes, sem XP');
-  run(game, 20);
-  const earned = state.stats.kills * TOWER_XP.perKill;
-  let xp = earned, level = startLevel;
-  while (xp >= xpToNextLevel(level)) { xp -= xpToNextLevel(level); level++; }
-  assert.equal(state.stats.level, level);
-  assert.equal(state.stats.xp, xp);
+  state.stats.wave = 50;
+  damageTarget(state, firstWaveEnemy, firstWaveEnemy.hp + 1, null);
+  assert.equal(state.stats.kills, 1);
+  assert.equal(state.stats.xp, xpPerKillAtWave(firstWaveEnemy.wave), 'usa a onda em que o inimigo nasceu');
 });
 
 test('nova partida recomeça no nível 1 sem XP', () => {
@@ -832,4 +914,42 @@ test('o prêmio da onda conta uma vez por onda, não por alvo', () => {
   advanceWave(state, WAVE_END.CLEARED);
   assert.equal(state.stats.gold, gold + WAVE_CLEAR_REWARD);
   assert.equal(state.stats.wavesCleared, 1);
+});
+
+// ---------- Correções da revisão 3 ----------
+test('Fire Ball: vários vizinhos atingidos geram um único anel de explosão', () => {
+  const game = newGame();
+  const { state } = game;
+  equipFree(state, 'raio');
+  const weapon = state.weapons.find(w => w.id === 'raio');
+  run(game, ENEMY_SPAWN_INTERVAL_SECONDS * 4); // 5 alvos no campo
+  const [alvo, ...outros] = state.targets;
+  const vizinhos = outros.slice(0, 3);
+  assert.equal(vizinhos.length, 3);
+  vizinhos.forEach((v, i) => { v.x = alvo.x + 8 + i * 4; v.y = alvo.y; v.hp = v.maxHp = 1e9; });
+  alvo.hp = alvo.maxHp = 1e9;
+  state.shots = [];
+
+  const atingidos = applyFireBall(state, alvo, 100, weapon);
+  assert.equal(atingidos, 3, 'os três vizinhos levam a explosão');
+  assert.equal(state.shots.filter(shot => shot.type === 'explosao').length, 1, 'um anel só, não um por vizinho');
+});
+
+test('Fire Ball: sem vizinhos não há anel de explosão', () => {
+  const { state } = newGame();
+  const weapon = state.weapons.find(w => w.id === 'raio');
+  state.shots = [];
+  assert.equal(applyFireBall(state, state.targets[0], 100, weapon), 0);
+  assert.equal(state.shots.filter(shot => shot.type === 'explosao').length, 0);
+});
+
+test('o bumerangue nasce na saída ao sul definida em BOOMERANG.portLength (regra de jogo)', () => {
+  const { state } = newGame();
+  equipFree(state, 'bume');
+  const weapon = state.weapons.find(w => w.id === 'bume');
+  state.shots = [];
+  fireWeapon(state, weapon, state.targets[0]);
+  const shot = state.shots[0];
+  assert.equal(shot.x, state.tower.x);
+  assert.equal(shot.y, state.tower.y + BOOMERANG.portLength);
 });

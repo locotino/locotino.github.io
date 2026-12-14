@@ -3,6 +3,9 @@
 Análise feita lendo o código de `locotino/stack-tower` (repo `locotino.github.io`) e
 rodando o simulador `tools/balance_sim.py`, que lê os números direto de `js/config.js`.
 
+> As análises abaixo registram versões anteriores das curvas de vida e XP. As fórmulas atuais
+> de inimigos, chefes e progressão estão descritas no [README](../README.md).
+
 ---
 
 ## 1. Resumo em 5 linhas

@@ -30,7 +30,7 @@ def load_config(path=ROOT / "js" / "config.js"):
     env = {"math": math}
     values = {}
     for name in ("WEAPONS", "WEAPON_SLOT_COUNT", "WEAPON_SLOT_PRICE", "STARTING_MONEY",
-                 "INITIAL_STATS", "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "ENEMY",
+                 "INITIAL_STATS", "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "MAX_WAVES", "ENEMY",
                  "MONEY_PER_KILL", "PASSIVE", "BOSS", "FIREBALL", "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL"):
         m = re.search(rf"export\s+const\s+{name}\s*=\s*", clean)
         if not m:
@@ -61,7 +61,7 @@ def main():
     cfg = load_config()
     enemy = cfg["ENEMY"]
     print(f"Armas: {len(cfg['WEAPONS'])} · vida base {enemy['baseHp']} · "
-          f"+{enemy['hpGrowthLinearPerWave']:.0%} linear e +{enemy['hpGrowthPerWave']:.1%} composto por onda")
+          f"curva +{enemy['hpGrowthAmount']:,} × (i/100)^4".replace(",", "."))
 
     ok = True
     for w in cfg["WEAPONS"]:
@@ -82,13 +82,37 @@ def main():
         return cfg["TOWER"]["baseDamage"] + cfg["TOWER"]["damageIncrement"] * steps * (steps + 1) / 2
 
     def wave_hp(wave):
-        steps = max(0, wave - 1)
-        return round(enemy["baseHp"] * (1 + enemy["hpGrowthLinearPerWave"] * steps)
-                     * (1 + enemy["hpGrowthPerWave"]) ** steps)
+        i = max(0, wave - 1)
+        return math.floor(enemy["baseHp"] + enemy["hpGrowthAmount"] * (i / 100) ** 4 + 0.5)
+
+    def boss_hp(wave):
+        i = max(0, wave - 1)
+        return math.floor(cfg["BOSS"]["baseHp"] + enemy["hpGrowthAmount"] * (i / 100) ** 4 + 0.5)
 
     print("\nVida dos alvos (fórmula do README):")
-    for wave in (1, 2, 5, 50, 100, 300):
+    for wave in (1, 2, 5, 10, 50, 100):
         print(f"  onda {wave:>3}: {wave_hp(wave):>12}")
+    print(f"  chefe na onda 10: {boss_hp(10):>12}")
+    print(f"  chefe na onda 100: {boss_hp(100):>10}")
+
+    xp = 0
+    for wave in range(1, cfg["MAX_WAVES"] + 1):
+        i = min(cfg["MAX_WAVES"] - 1, max(0, wave - 1))
+        per_kill = math.floor(cfg["TOWER_XP"]["perKill"] +
+                              cfg["TOWER_XP"]["waveGrowthAmount"] * (i / cfg["MAX_WAVES"]) ** 4 + 0.5)
+        xp += cfg["ENEMIES_PER_WAVE"] * per_kill
+        if wave % cfg["BOSS"]["everyWaves"] == 0:
+            xp += per_kill * cfg["BOSS"]["xpScale"]
+    level = 1
+    while level < cfg["TOWER"]["maxLevel"]:
+        needed = math.floor(cfg["TOWER_XP"]["firstLevel"] *
+                            cfg["TOWER_XP"]["growth"] ** (level - 1) + 0.5)
+        if xp < needed:
+            break
+        xp -= needed
+        level += 1
+    print(f"\nXP ao derrotar todos os inimigos: nível {level}/{cfg['TOWER']['maxLevel']}")
+    assert level == cfg["TOWER"]["maxLevel"], "XP insuficiente para alcançar o nível máximo na onda final"
 
     print("\nDano por tiro (torre nível 10):")
     top = cfg["WEAPON_SLOT_UPGRADE_MAX_LEVEL"]

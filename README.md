@@ -1,6 +1,6 @@
 # STACK TOWER
 
-Jogo de torre automática: compre espaços para sortear armas, melhore cada uma e sobreviva às ondas de alvos que orbitam a torre.
+Jogo de torre automática: compre espaços para sortear armas, melhore cada uma e sobreviva às ondas de alvos que orbitam a torre. A partida termina após derrotar todos os inimigos da onda 100.
 
 ## Como rodar
 
@@ -23,25 +23,28 @@ O painel DEV (equipar arma grátis, +R$ 100.000, +100 de vida nos alvos) só apa
 index.html        estrutura da página
 style.css         aparência
 js/
-  main.js         ponto de entrada: monta tudo e roda o loop
-  config.js       TODOS os números de balanceamento (só dados)
+  main.js         ponto de entrada: monta tudo e roda os laços (simulação e quadro)
+  config.js       TODOS os números de balanceamento (só dados, organizado em 9 seções)
   state.js        criação do estado da partida
   game.js         simulação (update) e ações; não toca no DOM
-  enemies.js      criação de inimigos e movimento orbital
-  waves.js        troca de ondas
+  enemies.js      criação de inimigos, fila de aparição e movimento orbital
+  waves.js        troca de ondas e prêmio de onda vencida
   combat.js       dano, mortes e recompensas
   targeting.js    escolha de alvo e mira com antecipação
-  weapons.js      torre: giro, recarga e disparo (inclui Tesla)
+  weapons.js      torre: giro, recarga e disparo de cada arma (tabela FIRE_HANDLERS)
   projectiles.js  movimento e colisão dos projéteis
-  effects.js      efeitos: marcas do canhão, veneno da flecha, combo da arma de fogo
-  shop.js         comprar e melhorar espaços de armas
+  effects.js      efeitos: marcas do canhão, veneno da flecha, Fire Ball e combo da GATLING GUN
+  shop.js         comprar, melhorar e trocar armas
   progression.js  nível e experiência da torre (dano base e curva de XP)
   stats.js        valores derivados (dano das armas, cadência, custos, DPS)
   passives.js     bônus das armas passivas (ouro, dano e cadência)
   ui.js           HUD e loja (HTML)
-  renderer.js     desenho no canvas
+  renderer.js     desenho no canvas (monta a cena chamando js/render/*)
+  render/         desenho por assunto: common, tower, shots, enemies, ambient, overlay
+  audio.js        sons (a simulação só enfileira; o main.js toca)
+  clock.js        relógio da simulação: passos fixos e limite de tempo recuperado
   dev.js          ferramentas de teste
-tests/            testes automáticos (rodam no Node, sem navegador)
+tests/            testes automáticos (rodam no Node, sem navegador; ver abaixo)
 tools/            balance_sim.py e check_config.py (Python, leem o config.js)
 docs/             revisão do código e análise de balanceamento
 ```
@@ -58,18 +61,21 @@ dano da arma        = dano da torre × (1 + bônus do Núcleo) × damagePercent/
 cadência da arma    = INITIAL_STATS.rate × rate × (1 + melhorias × ratePerLevel) × (1 + bônus do Ventilador)
 ouro por abate      = MONEY_PER_KILL × (1 + bônus da Mineração)
 XP para o próximo nível = round(TOWER_XP.firstLevel × TOWER_XP.growth ^ (nível - 1))
-vida do alvo        = ENEMY.baseHp × (1 + ENEMY.hpGrowthLinearPerWave × (onda - 1)) × (1 + ENEMY.hpGrowthPerWave) ^ (onda - 1)
+XP por abate       = round(TOWER_XP.perKill + TOWER_XP.waveGrowthAmount × ((onda - 1) / 100) ^ 4)
+vida do alvo comum  = ENEMY.baseHp + ENEMY.hpGrowthAmount × ((onda - 1) / 100) ^ 4
+vida do chefe       = BOSS.baseHp + ENEMY.hpGrowthAmount × ((onda - 1) / 100) ^ 4
 ```
 
 O incremento é acumulado: a torre começa com 50 de dano e recebe +2, +4, +6... por nível.
-Cada alvo destruído dá `TOWER_XP.perKill` de XP. A vida dos alvos soma uma parte **linear**
-(+15% por onda, constante) e uma **composta** leve (+2% por onda, por cima da linear).
+Cada abate dá XP crescente conforme a onda; chefes mantêm o multiplicador de XP. A torre chega
+no máximo nível 200, e o XP excedente é descartado nesse nível. A vida cresce com uma curva
+quartica em `i`, onde `i = onda - 1`, até a onda 100.
 Tudo fica em `js/config.js`:
 
 - Para deixar **todas** as armas mais fortes (ou mais fracas): mude `TOWER.baseDamage` / `TOWER.damageIncrement`.
 - Para mexer em **uma** arma: mude só o `damagePercent` dela (300 = 3× o dano da torre).
 - Para subir de nível mais rápido ou mais devagar: `TOWER_XP`.
-- Para os alvos ficarem mais duros: `ENEMY.baseHp`, `hpGrowthLinearPerWave` (começo da partida) ou `hpGrowthPerWave` (fim da partida).
+- Para os alvos ficarem mais duros: `ENEMY.baseHp`, `ENEMY.hpGrowthAmount` ou `BOSS.baseHp`.
 
 Para ver o efeito de qualquer mudança sem abrir o navegador:
 
@@ -83,8 +89,9 @@ python tools/balance_sim.py --sim --segundos 1200  # partida simulada (torre aut
 O Bumerangue não sai mais do meio da torre: ele tem uma **saída fixa ao sul**, um cano preto
 ligado ao núcleo, com uma boca oval escura no fim e um anel de energia que pulsa de leve.
 O bumerangue nasce nessa boca, e quando ele já usou todos os acertos **volta para ela** e
-some ali (antes ele simplesmente desaparecia no meio do voo). Medidas em `PASSIVE_FX`
-(`bumeranguePortLength`, `bumeranguePortWidth`), usadas pelo desenho e pela lógica.
+some ali (antes ele simplesmente desaparecia no meio do voo). Medidas em `BOOMERANG`
+(`portLength`, `portWidth`), usadas pelo desenho e pela lógica: `portLength` é **regra de jogo**
+(define de onde o bumerangue sai), por isso fica junto das regras do bumerangue e não na seção visual.
 
 ## Efeitos visuais das passivas
 
@@ -202,15 +209,17 @@ testável sem DOM e o som nunca atrasa a partida.
 
 ## Chefe (BOSS)
 
-A cada **5 ondas** (5, 10, 15...) nasce um alvo especial, depois dos comuns:
+A cada **10 ondas** (10, 20, 30...) nasce um alvo especial, antes dos comuns:
+`i = onda - 1`; vida comum = `200 + 19.800.000 × (i/100)^4` e vida base do chefe =
+`99.001 + 19.800.000 × (i/100)^4`.
 
 | | comum | chefe |
 |---|---|---|
-| Vida | vida da onda | **×12** |
+| Vida | 200 + curva | 99.001 + curva |
 | Corpo | raio 20 | **×2,2** (44) |
 | Velocidade | base | **×0,5** |
 | Ouro ao morrer | 15 (× passivas) | **×8** |
-| XP | 15 | **×5** |
+| XP por abate | progressivo | **×5** |
 | Espaços de alvos vivos | 1 | **10** |
 
 "Alvos vivos" no HUD passou a contar **espaços**: o chefe ocupa 10 dos 40. Por isso uma onda
@@ -249,6 +258,13 @@ dá para ter tudo. Para criar uma passiva nova, acrescente `passive: true`, `eff
 3. Se tiver comportamento próprio: um efeito em `effects.js` e/ou um caso em `weapons.js` / `projectiles.js`.
 4. Texto extra no cartão da arma: `SPECIAL_STATS` em `js/ui.js`.
 5. Rode `npm test` (os testes percorrem todas as armas de `WEAPONS` automaticamente).
+
+## Tempo fora da aba
+
+A simulação roda em passos fixos de 1/60 s. Se a aba ficar escondida ou o computador suspender, o jogo
+**recupera o tempo perdido, até 10 minutos** (`SIMULATION.maxCatchUpSeconds` em `js/config.js`);
+o que passar disso é descartado. Recuperar 10 minutos leva cerca de meio segundo de processamento,
+então não trava a página (antes, horas fora significavam milhões de passos de uma vez).
 
 ## Testes
 

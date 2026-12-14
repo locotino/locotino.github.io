@@ -97,11 +97,15 @@ export function applyFireBall(state, enemy, shotDamage, weapon) {
   // 1) explosão: todo mundo encostado no alvo toma uma fração do tiro
   const splash = shotDamage * FIREBALL.splashPercent;
   let hit = 0;
+  let exploded = false; // o anel visual aparece UMA vez por tiro, não uma por vizinho atingido
   for (const other of [...state.targets]) {
     if (other === enemy || !state.targets.includes(other)) continue;
     const distance = Math.hypot(other.x - enemy.x, other.y - enemy.y);
     if (distance > FIREBALL.splashRadius + other.r) continue;
-    state.shots.push({ type: 'explosao', x: enemy.x, y: enemy.y, age: 0, duration: 0.28 });
+    if (!exploded) {
+      state.shots.push({ type: 'explosao', x: enemy.x, y: enemy.y, age: 0, duration: 0.28 });
+      exploded = true;
+    }
     damageTarget(state, other, splash, weapon);
     hit++;
     if (state.gameOver) return hit;

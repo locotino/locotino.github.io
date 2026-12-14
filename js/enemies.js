@@ -1,16 +1,14 @@
+// Inimigos: vida por onda, criação (um de cada vez, em grupos) e movimento orbital.
 import {
-  ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS, MAX_LIVE_TARGETS, ENEMY, BOSS,
+  ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS, MAX_LIVE_TARGETS, MAX_WAVES, ENEMY, BOSS,
   ARROW_POISON_TICK_INTERVAL_SECONDS
 } from './config.js';
 
-// Vida do alvo: parte linear (hpGrowthLinearPerWave, por onda) + parte composta (hpGrowthPerWave).
-// Com hpGrowthLinearPerWave = 0 isso volta a ser o crescimento só composto de antes.
-// Ajuste baseHp e os dois crescimentos em config.js para balancear.
-export const growth = (wave = 1) => {
-  const steps = Math.max(0, wave - 1);
-  return (1 + ENEMY.hpGrowthLinearPerWave * steps) * (1 + ENEMY.hpGrowthPerWave) ** steps;
-};
-export const waveHpFor = wave => Math.round(ENEMY.baseHp * growth(wave));
+const waveHpIncrease = wave =>
+  ENEMY.hpGrowthAmount * (Math.min(MAX_WAVES - 1, Math.max(0, wave - 1)) / 100) ** 4;
+
+export const waveHpFor = wave => Math.round(ENEMY.baseHp + waveHpIncrease(wave));
+export const bossHpFor = wave => Math.round(BOSS.baseHp + waveHpIncrease(wave));
 
 // Quanto um alvo ocupa do limite de alvos vivos: o chefe vale por vários comuns.
 export const liveSlotsOf = enemy => enemy.boss ? BOSS.liveTargetsSlots : 1;
@@ -19,7 +17,9 @@ export const liveSlotsOf = enemy => enemy.boss ? BOSS.liveTargetsSlots : 1;
 export const liveSlotsUsed = targets =>
   targets.reduce((total, enemy) => total + liveSlotsOf(enemy), 0);
 
-function spawnEnemy(state, hp, boss = false) {
+// Cria UM alvo no ponto de partida (ENEMY.spawnAngle). Se os espaços ocupados passarem de
+// MAX_LIVE_TARGETS, a partida acaba.
+function spawnEnemy(state, hp, boss = false, wave = state.stats.wave) {
   const { tower, targets } = state;
   const id = state.nextEnemyId++;
   const theta = ENEMY.spawnAngle;
@@ -36,6 +36,7 @@ function spawnEnemy(state, hp, boss = false) {
     maxHp: hp,
     hp,
     boss,
+    wave,
     flash: 0,
     poisonPercent: 0,
     poisonTimeRemaining: 0,
@@ -49,32 +50,45 @@ function spawnEnemy(state, hp, boss = false) {
   state.dirty = true;
 }
 
-// Onda com chefe: múltiplo de BOSS.everyWaves (5, 10, 15...).
+// Onda com chefe: múltiplo de BOSS.everyWaves (10, 20, 30...).
 export const isBossWave = wave => BOSS.everyWaves > 0 && wave % BOSS.everyWaves === 0;
 
-// Cada chamada acrescenta um grupo; a fila preserva os grupos já iniciados.
+// Inicia uma onda: o primeiro alvo aparece na hora e os demais entram na fila, um a cada
+// ENEMY_SPAWN_INTERVAL_SECONDS. Cada chamada acrescenta um grupo; a fila preserva os grupos
+// já iniciados (ondas que começam por limite de abates não apagam as anteriores).
 export function spawnWave(state) {
+  const bossWave = isBossWave(state.stats.wave);
+  let bossSpawnedImmediately = false;
+  if (bossWave) {
+    const bossBatch = {
+      remaining: 1,
+      hp: bossHpFor(state.stats.wave),
+      cooldown: ENEMY_SPAWN_INTERVAL_SECONDS,
+      boss: true,
+      wave: state.stats.wave
+    };
+    if (state.enemySpawnQueue.length === 0) {
+      spawnEnemy(state, bossBatch.hp, true, bossBatch.wave);
+      bossSpawnedImmediately = true;
+    } else {
+      state.enemySpawnQueue.push(bossBatch);
+    }
+  }
+
   const batch = {
     remaining: ENEMIES_PER_WAVE,
     hp: state.waveHp,
-    cooldown: ENEMY_SPAWN_INTERVAL_SECONDS
+    cooldown: ENEMY_SPAWN_INTERVAL_SECONDS,
+    wave: state.stats.wave
   };
-  if (state.enemySpawnQueue.length === 0) {
-    spawnEnemy(state, batch.hp);
+  if (state.enemySpawnQueue.length === 0 && !bossSpawnedImmediately) {
+    spawnEnemy(state, batch.hp, false, batch.wave);
     batch.remaining--;
   }
   if (batch.remaining > 0) state.enemySpawnQueue.push(batch);
-  // O chefe entra no fim da onda, depois dos alvos comuns.
-  if (isBossWave(state.stats.wave)) {
-    state.enemySpawnQueue.push({
-      remaining: 1,
-      hp: Math.round(batch.hp * BOSS.hpScale),
-      cooldown: ENEMY_SPAWN_INTERVAL_SECONDS,
-      boss: true
-    });
-  }
 }
 
+// Libera os alvos da fila conforme o tempo passa. Um quadro longo pode liberar vários de uma vez.
 export function updateEnemySpawns(state, dt) {
   if (state.enemySpawnQueue.length === 0 || state.gameOver) return;
   let elapsed = dt;
@@ -86,7 +100,7 @@ export function updateEnemySpawns(state, dt) {
     }
 
     elapsed = Math.max(0, elapsed - batch.cooldown);
-    spawnEnemy(state, batch.hp, Boolean(batch.boss));
+    spawnEnemy(state, batch.hp, Boolean(batch.boss), batch.wave ?? state.stats.wave);
     batch.remaining--;
     if (state.gameOver) return;
     if (batch.remaining === 0) {

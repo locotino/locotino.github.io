@@ -3,30 +3,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-function fakeElement() {
+function fakeElement(tagName = 'div') {
   const el = {
+    tagName, attributes: {},
     children: [], listeners: {}, hidden: false, disabled: false, textContent: '', value: '', className: '',
     classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); },
                  toggle(c, on) { on ? this._s.add(c) : this._s.delete(c); }, contains(c) { return this._s.has(c); } },
-    append(...c) { el.children.push(...c); }, appendChild(c) { el.children.push(c); return c; },
-    replaceChildren(...c) { el.children = c; },
+    parent: null,
+    append(...c) { c.forEach(child => { child.parent = el; }); el.children.push(...c); },
+    appendChild(c) { c.parent = el; el.children.push(c); return c; },
+    replaceChildren(...c) { c.forEach(child => { child.parent = el; }); el.children = c; },
     addEventListener(type, fn) { (el.listeners[type] ||= []).push(fn); },
-    style: {}, setAttribute() {}, click() { (el.listeners.click || []).forEach(fn => fn()); }
+    style: {}, setAttribute(name, value) { el.attributes[name] = value; },
+    // Clique com "bolha": sobe do elemento para os pais até alguém chamar stopPropagation.
+    click() {
+      const event = { stopped: false, stopPropagation() { this.stopped = true; }, preventDefault() {} };
+      for (let node = el; node && !event.stopped; node = node.parent) (node.listeners.click || []).forEach(fn => fn(event));
+    }
   };
   return el;
 }
 const elements = new Map();
 globalThis.document = {
   getElementById: id => { if (!elements.has(id)) elements.set(id, fakeElement()); return elements.get(id); },
-  createElement: () => fakeElement(),
+  createElement: tag => fakeElement(tag),
   documentElement: {}
 };
 globalThis.getComputedStyle = () => ({ getPropertyValue: name => '#123456' });
 globalThis.window = { matchMedia: () => ({ addEventListener() {} }) };
 globalThis.location = { search: '?dev', hostname: 'exemplo.github.io' };
 
+// Canvas falso: aceita qualquer chamada e devolve um "gradiente" com addColorStop.
 const calls = [];
-const ctx = new Proxy({}, { get: (_, name) => (...args) => { calls.push(name); }, set: () => true });
+const gradient = { addColorStop() {} };
+const ctx = new Proxy({}, { get: (_, name) => (...args) => { calls.push(name); return gradient; }, set: () => true });
 const canvas = { getContext: () => ctx, width: 960, height: 520 };
 
 const { createGame } = await import('../js/game.js');
@@ -35,9 +45,27 @@ const { createRenderer } = await import('../js/renderer.js');
 const { setupDevTools } = await import('../js/dev.js');
 const { WEAPONS, STARTING_MONEY } = await import('../js/config.js');
 
+// Cada teste começa com um DOM novo: sem isso, os cartões criados por um teste continuavam
+// na lista do próximo e os cliques iam parar no jogo errado.
+const freshDom = () => elements.clear();
+
+// Cartão de uma arma: <article> com [0] botão principal (título, DPS, dica), [1] botão de troca
+// e [2] detalhes. O botão de troca é IRMÃO do principal, nunca filho (acessibilidade).
+const cards = () => elements.get('weapons').children;
+const PART = {
+  main: card => card.children[0],
+  title: card => card.children[0].children[0],
+  dps: card => card.children[0].children[1],
+  hint: card => card.children[0].children[2],
+  reroll: card => card.children[1],
+  details: card => card.children[2]
+};
+const part = (card, name) => PART[name](card);
+
 test('interface, desenho e painel dev funcionam em uma partida completa', () => {
+  freshDom();
   const game = createGame({ width: 960, height: 520 });
-  const ui = createGameUI(game);
+  const ui = createGameUI(game, { showDetails: true }); // o teste roda em modo dev
   const renderer = createRenderer(canvas);
   const dev = setupDevTools(game);
   assert.ok(dev, 'modo dev deveria estar ativo com ?dev');
@@ -48,22 +76,22 @@ test('interface, desenho e painel dev funcionam em uma partida completa', () => 
     elements.get('devWeapon').value = game.state.weapons.find(w => !w.on).id;
     elements.get('devEquipWeapon').click();
   }
-  // melhora cada espaço clicando no botão do próprio espaço
-  const slotButtons = elements.get('weapons').children.map(root => root.children.at(-1));
-  slotButtons.forEach(b => { for (let i = 0; i < 8; i++) b.click(); });
-  assert.ok(game.state.weaponSlots.every(s => s.level === 8));
+  // melhora cada espaço clicando no cartão (o cartão inteiro é o botão)
+  cards().slice(0, 3).forEach(card => { for (let i = 0; i < 8; i++) card.click(); });
+  assert.ok(game.state.weaponSlots.slice(0, 3).every(s => s.level === 8));
 
   // as passivas também passam pela loja: equipar, melhorar e desenhar na tela
   const passive = game.state.weapons.find(w => w.passive);
   elements.get('devWeapon').value = passive.id;
   elements.get('devEquipWeapon').click();
   assert.ok(passive.on, 'passiva deveria ser equipada pelo painel dev');
+  ui.refresh(); // no jogo real o laço principal faz isso quando state.dirty
   const passiveSlot = game.state.weaponSlots.findIndex(s => s.weapon === passive);
   assert.ok(passiveSlot >= 0);
   // a interface do teste roda em modo dev: os detalhes aparecem no cartão
-  const passiveCard = elements.get('weapons').children[passiveSlot];
-  assert.equal(passiveCard.children[4].hidden, false, 'modo dev mostra os detalhes');
-  assert.match(passiveCard.children[4].children[1].textContent, /Apoio: \+\d+%/);
+  const passiveCard = cards()[passiveSlot];
+  assert.equal(part(passiveCard, 'details').hidden, false, 'modo dev mostra os detalhes');
+  assert.match(part(passiveCard, 'details').children[1].textContent, /Apoio: \+\d+%/);
 
   for (let t = 0; t < 40; t += 1 / 60) {
     game.update(1 / 60);
@@ -74,7 +102,7 @@ test('interface, desenho e painel dev funcionam em uma partida completa', () => 
   assert.ok(game.state.stats.kills > 0);
   assert.match(elements.get('stat').textContent, /Onda: \d+/);
   assert.ok(calls.includes('arc') && calls.includes('fillText'));
-  const dps = elements.get('weapons').children.map(root => root.children[1].textContent);
+  const dps = cards().map(root => part(root, 'dps').textContent);
   assert.ok(dps.some(text => /DPS \(5s\): [1-9]/.test(text)), 'DPS deveria aparecer: ' + dps);
   assert.ok(WEAPONS.length >= 3);
 
@@ -85,10 +113,17 @@ test('interface, desenho e painel dev funcionam em uma partida completa', () => 
   assert.match(elements.get('xpFill').style.width, /^\d+(\.\d+)?%$/);
   assert.ok(stats.level > 1, 'a torre deveria ter subido de nível');
 
+  game.state.stats.level = 200;
+  game.state.stats.xp = 0;
+  ui.refresh();
+  assert.equal(elements.get('towerLevel').textContent, '200');
+  assert.equal(elements.get('xpText').textContent, 'Nível máximo');
+  assert.equal(elements.get('xpFill').style.width, '100.0%');
+
   // botão DEV sobe um nível
-  const before = stats.level;
+  const before = game.state.stats.level;
   elements.get('devLevelUp').click();
-  assert.equal(game.state.stats.level, before + 1);
+  assert.equal(game.state.stats.level, before, 'o botão DEV respeita o nível máximo');
 
   game.reset(); ui.refresh();
   assert.equal(elements.get('gold').textContent, String(STARTING_MONEY));
@@ -97,8 +132,9 @@ test('interface, desenho e painel dev funcionam em uma partida completa', () => 
 
 // Versão do jogador: sem os números de apoio, só nome, nível, DPS e o botão.
 test('interface limpa (sem modo dev) esconde os detalhes de cada arma', () => {
+  freshDom();
   const game = createGame({ width: 960, height: 520 });
-  const ui = createGameUI(game, { details: false });
+  const ui = createGameUI(game, { showDetails: false });
   game.state.stats.gold = 1e6;
   const weapon = game.state.weapons.find(w => !w.passive);
   game.state.weaponSlots[0].weapon = weapon;
@@ -106,8 +142,8 @@ test('interface limpa (sem modo dev) esconde os detalhes de cada arma', () => {
   ui.refresh();
   for (let t = 0; t < 2; t += 1 / 60) { game.update(1 / 60); ui.tick(); }
 
-  const card = elements.get('weapons').children[0];
-  const [title, dps, hint, details] = card.children;
+  const card = cards()[0];
+  const [title, dps, hint, details] = ['title', 'dps', 'hint', 'details'].map(name => part(card, name));
   assert.match(title.textContent, /nível 0\/8$/);
   assert.equal(dps.hidden, false, 'o DPS deveria aparecer');
   assert.match(dps.textContent, /^DPS \(5s\): [\d.]+$/);
@@ -122,7 +158,7 @@ test('interface limpa (sem modo dev) esconde os detalhes de cada arma', () => {
   passive.on = true;
   ui.refresh();
   ui.tick();
-  assert.equal(elements.get('weapons').children[1].children[1].hidden, true);
+  assert.equal(part(cards()[1], 'dps').hidden, true);
   // e a vida dos alvos fica só no modo dev
   assert.doesNotMatch(elements.get('stat').textContent, /Vida do alvo/);
 });
@@ -130,15 +166,17 @@ test('interface limpa (sem modo dev) esconde os detalhes de cada arma', () => {
 
 // Trocas: o botão dentro do cartão roda a arma sem melhorar e sem fechar o cartão.
 test('botão de troca roda a arma e não melhora', () => {
+  freshDom();
   const game = createGame({ width: 960, height: 520 });
-  const ui = createGameUI(game, { details: false });
+  const ui = createGameUI(game, { showDetails: false });
   game.state.stats.gold = 1e6;
   ui.refresh();
-  const card = elements.get('weapons').children[0];
+  const card = cards()[0];
   card.click(); // compra
+  ui.refresh(); // o laço principal faz isso quando state.dirty
   const weapon = game.state.weaponSlots[0].weapon;
   assert.ok(weapon);
-  const reroll = card.children[3];
+  const reroll = part(card, 'reroll');
   assert.equal(reroll.hidden, false, 'com arma e trocas sobrando o botão aparece');
   assert.match(reroll.textContent, /Trocar arma \(3\/3\)/);
 
@@ -152,7 +190,7 @@ test('botão de troca roda a arma e não melhora', () => {
   // sem trocas sobrando, o botão some e o cartão não reserva o espaço dele
   game.state.weaponRerolls = 0;
   ui.refresh();
-  assert.equal(card.children[3].hidden, true, 'esgotadas as trocas, o botão some');
+  assert.equal(part(card, 'reroll').hidden, true, 'esgotadas as trocas, o botão some');
   assert.equal(card.classList.contains('no-rerolls'), true);
   assert.doesNotMatch(elements.get('stat').textContent, /Trocas de arma/,
     'sem trocas o HUD não fala mais de trocas');
@@ -161,52 +199,86 @@ test('botão de troca roda a arma e não melhora', () => {
   game.reset();
   game.state.stats.gold = 1e6;
   ui.refresh();
-  elements.get('weapons').children[0].click();
-  assert.equal(card.children[3].hidden, false, 'novo jogo traz as trocas de volta');
+  cards()[0].click();
+  ui.refresh();
+  assert.equal(part(card, 'reroll').hidden, false, 'novo jogo traz as trocas de volta');
   assert.equal(card.classList.contains('no-rerolls'), false);
 });
 
 // Sem botão: o cartão inteiro compra o espaço vazio e melhora a arma; a cor avisa quando dá.
 test('clique no cartão compra, melhora e a cor acompanha o dinheiro', () => {
+  freshDom();
   const game = createGame({ width: 960, height: 520 });
-  const ui = createGameUI(game, { details: false });
+  const ui = createGameUI(game, { showDetails: false });
   game.state.stats.gold = 0;
   ui.refresh();
-  const cards = elements.get('weapons').children;
-  const [title, , hint, details] = cards[0].children;
+  const slots = cards();
+  const title = part(slots[0], 'title'), hint = part(slots[0], 'hint');
   assert.equal(title.textContent, 'Espaço vazio');
   assert.match(hint.textContent, /^Comprar · R\$ \d+$/);
-  assert.equal(cards[0].classList.contains('ready'), false, 'sem dinheiro não há aviso de cor');
+  assert.equal(slots[0].classList.contains('ready'), false, 'sem dinheiro não há aviso de cor');
 
   // sem dinheiro, o clique não compra
-  cards[0].click();
+  slots[0].click();
   assert.equal(game.state.weaponSlots[0].weapon, null);
 
   // com dinheiro, o cartão fica "pronto" e o clique compra
   game.state.stats.gold = 1e6;
   ui.refresh();
-  assert.equal(cards[0].classList.contains('ready'), true, 'com dinheiro o cartão avisa');
-  cards[0].click();
+  assert.equal(slots[0].classList.contains('ready'), true, 'com dinheiro o cartão avisa');
+  slots[0].click();
+  ui.refresh();
   assert.ok(game.state.weaponSlots[0].weapon, 'deveria ter comprado');
-  assert.equal(cards[0].children[4].hidden, true, 'com arma, os detalhes fecham até o hover');
+  assert.equal(part(slots[0], 'details').hidden, true, 'com arma, os detalhes fecham até o hover');
 
   // melhorar: o clique sobe o nível e a dica mostra o preço novo
   assert.equal(game.state.weaponSlots[0].level, 0);
   const levelBefore = game.state.weaponSlots[0].level;
-  cards[0].click();
+  slots[0].click();
+  ui.refresh();
   assert.equal(game.state.weaponSlots[0].level, levelBefore + 1, 'o clique deveria melhorar');
-  assert.match(cards[0].children[2].textContent, /^Melhorar · R\$ \d+$/);
+  assert.match(part(slots[0], 'hint').textContent, /^Melhorar · R\$ \d+$/);
 
-  // teclado: Enter no cartão também melhora
+  // teclado: Enter/Espaço no botão principal geram um "click" nele, que o cartão trata como o do mouse
   const levelNow = game.state.weaponSlots[0].level;
-  (cards[0].listeners.keydown || []).forEach(fn => fn({ key: 'Enter', preventDefault() {} }));
+  part(slots[0], 'main').click();
+  ui.refresh();
   assert.equal(game.state.weaponSlots[0].level, levelNow + 1);
 
   // no nível máximo o cartão perde o aviso e a dica muda
   game.state.weaponSlots[0].level = 8;
   game.state.weaponSlots[0].weapon.slotLevel = 8;
   ui.refresh();
-  assert.equal(cards[0].classList.contains('ready'), false, 'no máximo não há o que melhorar');
-  assert.equal(cards[0].classList.contains('maxed'), true);
-  assert.equal(cards[0].children[2].textContent, 'Nível máximo');
+  assert.equal(slots[0].classList.contains('ready'), false, 'no máximo não há o que melhorar');
+  assert.equal(slots[0].classList.contains('maxed'), true);
+  assert.equal(part(slots[0], 'hint').textContent, 'Nível máximo');
+});
+
+// Acessibilidade: o cartão não é "botão", mas tem um botão de verdade; o de troca não fica dentro dele.
+test('cartão: botão principal real, sem botão dentro de botão, e o teclado funciona', () => {
+  freshDom();
+  const game = createGame({ width: 960, height: 520 });
+  const ui = createGameUI(game, { showDetails: false });
+  game.state.stats.gold = 1e6;
+  ui.refresh();
+  const card = cards()[0];
+
+  assert.equal(card.attributes.role, undefined, 'o <article> não finge ser botão');
+  assert.equal(card.tabIndex, undefined, 'o foco fica no botão de verdade');
+  assert.equal(part(card, 'main').tagName, 'button');
+  assert.equal(part(card, 'reroll').tagName, 'button');
+  assert.ok(!part(card, 'main').children.includes(part(card, 'reroll')), 'botão de troca não pode ficar dentro do principal');
+
+  // Enter/Espaço num <button> geram um "click": aqui simulado no botão principal, que sobe ao cartão.
+  part(card, 'main').click();
+  assert.ok(game.state.weaponSlots[0].weapon, 'o botão principal compra');
+  ui.refresh();
+  const level = game.state.weaponSlots[0].level;
+  part(card, 'main').click();
+  assert.equal(game.state.weaponSlots[0].level, level + 1, 'o botão principal melhora');
+
+  // o estado "sem dinheiro" é anunciado no botão principal
+  game.state.stats.gold = 0;
+  ui.refresh();
+  assert.equal(part(card, 'main').attributes['aria-disabled'], 'true');
 });

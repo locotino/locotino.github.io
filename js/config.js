@@ -1,25 +1,88 @@
 // ============================================================
 // CONFIGURAÇÃO DO JOGO — somente dados. Sem lógica e sem estado.
 // Para balancear o jogo, altere os valores deste arquivo.
+//
+// Seções:  1. Jogador e torre   2. Armas   3. Passivas   4. Efeitos de cada arma
+//          5. Inimigos e ondas  6. Chefe   7. Loja        8. Simulação e mira   9. Visual
+//
+// Os scripts de tools/ (Python) leem este arquivo linha a linha. Por isso:
+//  - cada arma em WEAPONS fica numa linha só;
+//  - as constantes seguem o formato "export const NOME = ...".
+// Mais sobre a análise de balanceamento: docs/BALANCEAMENTO.md.
 // ============================================================
 
-// ---------- Armas ----------
-// damagePercent: dano da arma em % do DANO BASE DA TORRE (300 = 3x o dano da torre).
-// rate: multiplicador sobre INITIAL_STATS.rate.
-// damagePerLevel / ratePerLevel: bônus (fração) por melhoria comprada na loja.
-// Dano final = dano da torre × damagePercent/100 × (1 + melhorias × damagePerLevel).
-// speed: velocidade do projétil/onda (px/s) · r: raio · len e w: comprimento e largura do cano.
-// lead: velocidade usada só para antecipar a mira (bumerangue).
-// A arma de fogo não ganha dano direto por nível; o bônus dela é por acertos seguidos.
+
+// ============================================================
+// 1. JOGADOR E TORRE
+// ============================================================
+
+// A loja tem WEAPON_SLOT_COUNT espaços. Existem 10 armas (7 de ataque + 3 passivas), então
+// cada partida sorteia só um subconjunto delas.
+export const WEAPON_SLOT_COUNT = 8;
+export const WEAPON_SLOT_PRICE = 1500;
+
+// O jogador começa com dinheiro para encher todos os espaços de uma vez.
+export const STARTING_MONEY = WEAPON_SLOT_COUNT * WEAPON_SLOT_PRICE;
+
+export const INITIAL_STATS = Object.freeze({
+  gold: STARTING_MONEY,
+  rate: 1.0,    // cadência base, multiplicada pelo rate de cada arma
+  range: 260    // alcance da torre (px)
+});
+
+// ---------- Nível e dano base da torre ----------
+// O dano base cresce a cada nível, com incrementos crescentes: o primeiro nível rende
+// +damageIncrement, o segundo +2×, o terceiro +3×... (2, 4, 6...). Ou seja:
+//   dano(L) = baseDamage + damageIncrement × (L-1) × L / 2
+// Todas as armas calculam o dano como uma % desse valor (ver damagePercent em WEAPONS).
+export const TOWER = Object.freeze({
+  maxLevel: 200,       // nível máximo da torre
+  baseDamage: 50,      // dano base no nível 1
+  damageIncrement: 2   // próximo bônus: +2, depois +4, +6...
+});
+
+// ---------- Experiência da torre ----------
+// O XP por abate cresce com a mesma curva quartica das ondas. Com todos os abates,
+// esses valores permitem chegar perto do nível máximo ao concluir a onda 100.
+// Para passar do nível L ao L+1 são necessários
+//   round(firstLevel × growth^(L-1))  pontos.
+export const TOWER_XP = Object.freeze({
+  perKill: 12,         // XP base por alvo destruído
+  waveGrowthAmount: 54000, // XP adicional na curva até a onda 100
+  firstLevel: 50,      // XP para ir do nível 1 ao 2
+  growth: 1.05         // cada nível exige 5% mais XP que o anterior
+});
+
+// ---------- Dinheiro ----------
+export const MONEY_PER_KILL = 15;        // dinheiro por alvo destruído (a Mineração multiplica)
+// Prêmio pago ao FINALIZAR os alvos da onda dentro do tempo: limpando tudo (CLEARED) ou
+// atingindo o limite de ENEMIES_PER_WAVE abates (KILL_LIMIT). Onda que termina por tempo
+// esgotado (TIMEOUT) não paga. A Mineração NÃO multiplica este prêmio.
+export const WAVE_CLEAR_REWARD = 200;
+
+
+// ============================================================
+// 2. ARMAS
+// ============================================================
+// Campos de cada arma:
+//   damagePercent   dano em % do DANO BASE DA TORRE (300 = 3× o dano da torre)
+//   damagePerLevel  bônus de dano (fração) por melhoria comprada na loja
+//   rate            multiplicador sobre INITIAL_STATS.rate (tiros por segundo = rate × cadência)
+//   ratePerLevel    bônus de cadência (fração) por melhoria
+//   speed           velocidade do projétil/onda (px/s)
+//   r               raio do projétil · len e w: comprimento e largura do cano (visual)
+//   lead            velocidade usada só para antecipar a mira (opcional)
 //
-// passiva: true = a arma NÃO atira. Ela fica apoiada na base da torre e só dá suporte
-// (ouro, dano da torre ou cadência das outras). Para as passivas, o nível da melhoria é o
-// único número que importa: passiva por nível = base + passivaPerLevel × nível.
-// Os campos de tiro (rate, speed, r, len, w) ficam em 0/1 para não confundir.
+// Dano final = dano da torre × (1 + bônus do Núcleo) × damagePercent/100 × (1 + melhorias × damagePerLevel)
+// Rebalanceado em docs/BALANCEAMENTO.md: todas as armas ganham entre ~8× e ~29× de DPS do
+// nível 0 ao 8, e a GATLING deixa de ser a única sem dano por melhoria.
 //
-// Rebalanceado (ver docs/BALANCEAMENTO.md): todas as armas ganham entre ~8× e ~29× de DPS
-// do nível 0 ao 8, e a GATLING deixa de ser a única sem dano por melhoria.
+// passive: true = a arma NÃO atira. Ela só dá suporte (ouro, dano da torre ou cadência das
+// outras). Para elas, o nível da melhoria é o único número que importa:
+//   bônus = PASSIVE[effect] + passivePerLevel × nível
+// e os campos de tiro simplesmente não existem.
 export const WEAPONS = [
+  // ---------- Armas de ataque ----------
   { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 180, damagePerLevel: 0.245, rate: 0.9,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
   { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 65, damagePerLevel: 0.125,    rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
   { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 400, damagePerLevel: 0.525,  rate: 0.3,  ratePerLevel: 0.03, speed: 600,  r: 10, len: 36, w: 20 },
@@ -36,9 +99,149 @@ export const WEAPONS = [
 WEAPONS.forEach(Object.freeze);
 Object.freeze(WEAPONS);
 
-// Bônus das passivas, como fração. Começam valendo no nível 0 (sem nenhuma melhoria).
-// Efeitos visuais das passivas. São SUTIS de propósito: só dão a sensação de que a passiva
-// está trabalhando, sem competir com os alvos e os tiros.
+
+// ============================================================
+// 3. PASSIVAS
+// ============================================================
+// Bônus (fração) que cada passiva já dá no nível 0, sem nenhuma melhoria.
+// O bônus total é PASSIVE[efeito] + passivePerLevel × nível (passivePerLevel fica em WEAPONS).
+export const PASSIVE = Object.freeze({
+  ouro: 0.1,      // Mineração:  +10% de ouro por abate  (+10% por melhoria)
+  dano: 0.15,     // Núcleo:     +15% de dano da torre   (+12% por melhoria)
+  cadencia: 0.1   // Ventilador: +10% de cadência        (+10% por melhoria)
+});
+
+
+// ============================================================
+// 4. EFEITOS ESPECIAIS DE CADA ARMA
+// ============================================================
+
+// ---------- GATLING GUN (id 'fogo'): combo ----------
+// Bônus de dano por acerto consecutivo no mesmo alvo (10% no nível 0)...
+export const FIRE_REPEAT_HIT_DAMAGE_BASE = 0.1;
+// ...e +1 ponto percentual por melhoria. O acúmulo de acertos não tem limite.
+export const FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL = 0.01;
+
+// ---------- Flecha: veneno ----------
+// % da vida máxima do alvo aplicado como veneno a cada acerto (acumula).
+export const ARROW_POISON_BASE_MAX_HP_PERCENT = 0.01;
+export const ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL = 0.007; // ponto percentual por melhoria
+export const ARROW_POISON_DURATION_SECONDS = 1;            // renova a cada acerto
+export const ARROW_POISON_TICK_INTERVAL_SECONDS = 1;       // intervalo entre pulsos de dano
+export const ARROW_HOMING_TURN_RATE = 4;                   // quão rápido a flecha corrige a rota
+
+// ---------- Fire Ball (id 'raio'): explosão + fogo ----------
+// A explosão atinge quem estiver perto do alvo e deixa o alvo em chamas.
+// O dano de fogo NÃO acumula: aplicar de novo só reinicia o tempo. Todos os valores são
+// relativos ao dano do tiro, para escalar com a torre e com as melhorias da arma.
+export const FIREBALL = Object.freeze({
+  splashPercent: 0.5,        // dano da explosão nos vizinhos = 50% do tiro
+  splashRadius: 70,          // raio da explosão (px) a partir do centro do alvo
+  burnPercent: 0.25,         // fogo por segundo = 25% do dano do tiro...
+  burnPercentPerLevel: 0.02, // ...+2 pontos percentuais por melhoria
+  burnSeconds: 3,            // quanto tempo o alvo fica marcado (renovado a cada acerto)
+  burnTickSeconds: 0.5       // o fogo aplica o dano em pulsos de meio segundo
+});
+
+// ---------- Tesla ----------
+export const TESLA_FLASH_SECONDS = 0.16; // duração do clarão do raio
+// A Tesla é um para-raios no topo da torre: o raio sai desta altura, acima do centro da torre.
+export const TESLA_ROD_HEIGHT = 46;
+
+// ---------- Bumerangue ----------
+// O bumerangue nasce e volta por uma saída fixa ao sul da torre (um cano/portal preto).
+// portLength define de ONDE ele sai: é regra de jogo, e o desenho usa os mesmos números.
+export const BOOMERANG = Object.freeze({
+  hitCooldown: 0.18,   // intervalo mínimo entre colisões
+  portLength: 26,      // distância da saída ao centro da torre (px)
+  portWidth: 14        // largura do portal (só visual)
+});
+
+// ---------- Sonic Wave ----------
+export const WAVE_ATTACK = Object.freeze({
+  baseArcDegrees: 40,   // abertura do arco no nível 0 (cresce até 360° no nível máximo)
+  thickness: 7,         // espessura da linha desenhada
+  // Nível máximo: a onda vai até o fim do alcance e VOLTA encolhendo. A volta bate de novo em
+  // todo mundo que ela encontrar (mesmo dano), então a arma ganha um segundo golpe de graça.
+  returnDamagePercent: 1
+});
+
+
+// ============================================================
+// 5. INIMIGOS E ONDAS
+// ============================================================
+export const ENEMIES_PER_WAVE = 15;                // inimigos criados em cada onda
+export const ENEMY_SPAWN_INTERVAL_SECONDS = 0.5;   // intervalo entre aparições
+export const WAVE_DURATION_SECONDS = 40;           // tempo máximo de cada onda
+export const MAX_WAVES = 100;                       // a última onda termina ao eliminar todos os inimigos
+// A partida termina quando a soma dos "espaços" dos alvos vivos passa disso (ver BOSS).
+export const MAX_LIVE_TARGETS = 40;
+
+// Vida = baseHp + hpGrowthAmount × ((onda - 1) / 100)^4.
+export const ENEMY = Object.freeze({
+  orbitRadius: 205,             // distância à torre (acompanha o canvas maior em index.html)
+  spawnAngle: -Math.PI / 2,     // todos surgem inicialmente na mesma posição
+  radius: 20,
+  baseHp: 200,                  // vida na onda 1
+  hpGrowthAmount: 19800000,     // aumento da curva quartica ate a onda 100
+  baseOmega: 0.9,               // velocidade angular (rad/s)
+  omegaStep: 0.05,              // cada inimigo varia a velocidade em múltiplos deste passo...
+  omegaVariants: 3              // ...entre 0 e (omegaVariants - 1) passos
+});
+
+
+// ============================================================
+// 6. CHEFE (BOSS)
+// ============================================================
+// A cada BOSS.everyWaves ondas nasce um alvo especial: vida maior, corpo maior e mais
+// lento, prêmio maior e ocupa BOSS.liveTargetsSlots espaços de alvos vivos (um comum ocupa 1).
+export const BOSS = Object.freeze({
+  everyWaves: 10,         // onda 10, 20, 30... tem chefe
+  baseHp: 99001,          // vida base; soma a mesma curva quartica dos inimigos comuns
+  radiusScale: 2.2,       // corpo maior (facilita acertar)
+  omegaScale: 0.5,        // gira mais devagar
+  rewardScale: 8,         // ouro pago ao derrotar = prêmio normal × este valor
+  xpScale: 5,             // XP ao derrotar = XP normal × este valor
+  liveTargetsSlots: 10    // ocupa 10 espaços em MAX_LIVE_TARGETS
+});
+
+
+// ============================================================
+// 7. LOJA DE ARMAS
+// ============================================================
+// Custo de cada melhoria: posição 0 compra o nível 1, posição 1 compra o nível 2, etc.
+export const WEAPON_SLOT_UPGRADE_COSTS = [100, 200, 500, 1100, 2100, 3600, 5700, 8500];
+export const WEAPON_SLOT_UPGRADE_MAX_LEVEL = 8;
+// O jogador tem WEAPON_REROLLS trocas grátis por partida: roda de novo uma arma que não gostou.
+// A nova pode ser a mesma (o sorteio é entre TODAS as armas, inclusive a que está saindo).
+export const WEAPON_REROLLS = 3;
+
+
+// ============================================================
+// 8. SIMULAÇÃO E MIRA
+// ============================================================
+// A simulação roda em passos fixos. Se o navegador atrasar (ou a aba ficar escondida), o jogo
+// recupera o tempo perdido, mas só até maxCatchUpSeconds: depois de horas com o computador
+// suspenso ele não tenta simular tudo de uma vez (o que travaria a página).
+export const SIMULATION = Object.freeze({
+  stepSeconds: 1 / 60,
+  maxCatchUpSeconds: 600   // 10 minutos
+});
+
+export const AIM = Object.freeze({
+  iterations: 4,   // refinamentos da antecipação
+  turnSpeed: 12,   // suavização da rotação do cano
+  tolerance: 0.12  // erro angular (rad) aceito para atirar
+});
+
+
+// ============================================================
+// 9. VISUAL (só afeta o desenho, não a simulação)
+// ============================================================
+
+// ---------- Efeitos das passivas ----------
+// São SUTIS de propósito: só dão a sensação de que a passiva está trabalhando, sem competir
+// com os alvos e os tiros.
 export const PASSIVE_FX = Object.freeze({
   // Ventilador: uma brisa atravessa a tela de tempos em tempos.
   breezeIntervalSeconds: 4,   // tempo entre uma brisa e a próxima
@@ -51,147 +254,15 @@ export const PASSIVE_FX = Object.freeze({
   coreGlowPulseSeconds: 3.2,  // respiração do brilho
   // Mineração: o topo da torre vira uma moeda de ouro que gira de leve.
   coinRadius: 13,
-  coinSpinSeconds: 4.5,       // uma volta completa do brilho girando na moeda
-  // Bumerangue: a saída fixa ao sul da torre, por onde ele sai e volta.
-  bumeranguePortLength: 26,   // comprimento do cano/portal preto ao sul
-  bumeranguePortWidth: 14     // largura do portal
+  coinSpinSeconds: 4.5        // uma volta completa do brilho girando na moeda
 });
 
-export const PASSIVE = Object.freeze({
-  ouro: 0.1,      // Mineração: +10% de ouro por abate, +10% por melhoria (era +20% / +15%)
-  dano: 0.15,     // Núcleo: +15% de dano na torre, +12% por melhoria
-  cadencia: 0.1   // Ventilador: +10% de cadência nas outras armas, +10% por melhoria
-});
-
-// ---------- Espaços iniciais da loja ----------
-// São 11 armas no total, mas só 8 espaços: cada partida sorteia um subconjunto.
-export const WEAPON_SLOT_COUNT = 8;
-export const WEAPON_SLOT_PRICE = 1500;
-// Ouro pago ao FINALIZAR os alvos da onda dentro do tempo: limpando tudo (CLEARED) ou
-// atingindo o limite de ENEMIES_PER_WAVE abates (KILL_LIMIT). Onda que termina por tempo
-// esgotado (TIMEOUT) não paga.
-export const WAVE_CLEAR_REWARD = 200;
-// O jogador tem WEAPON_REROLLS trocas grátis por partida: roda de novo uma arma que não gostou.
-// A nova pode ser a mesma (o sorteio é entre TODAS as armas, inclusive a que está saindo).
-export const WEAPON_REROLLS = 3;
-
-// ---------- Jogador ----------
-export const STARTING_MONEY = WEAPON_SLOT_COUNT * WEAPON_SLOT_PRICE;
-export const INITIAL_STATS = Object.freeze({
-  gold: STARTING_MONEY,
-  rate: 1.0,    // cadência base, multiplicada pelo rate de cada arma
-  range: 260    // alcance da torre (px)
-});
-
-// ---------- Torre: dano base, nível e experiência ----------
-// O incremento começa em damageIncrement e aumenta pelo mesmo valor a cada nível.
-// Todas as armas calculam o dano como uma % desse valor (ver damagePercent em WEAPONS).
-export const TOWER = Object.freeze({
-  baseDamage: 50,      // dano base no nível 1
-  damageIncrement: 2   // próximo bônus: +2, depois +4, +6...
-});
-// Experiência: cada alvo destruído dá XP. Para passar do nível L ao L+1 são necessários
-// round(firstLevel × growth^(L - 1)) pontos. Com growth 1,12 o nível acompanha as ondas (nível
-// ~39 na onda 150 em vez de 24) e o dano da torre para de estagnar. Ver BALANCEAMENTO.md, seção 9.
-export const TOWER_XP = Object.freeze({
-  perKill: 12,         // XP por alvo destruído (era 15; nerf de 20%)
-  firstLevel: 50,      // XP para ir do nível 1 ao 2
-  growth: 1.12         // cada nível exige 12% mais XP que o anterior (era 25%)
-});
-
-// ---------- Ondas e inimigos ----------
-export const ENEMIES_PER_WAVE = 15;      // inimigos criados em cada onda
-export const ENEMY_SPAWN_INTERVAL_SECONDS = 0.5; // intervalo entre aparições
-// A partida termina quando a soma dos "espaços" dos alvos vivos passa disso (ver BOSS abaixo).
-export const MAX_LIVE_TARGETS = 40;
-export const WAVE_DURATION_SECONDS = 40; // tempo máximo de cada onda
-export const MONEY_PER_KILL = 15;        // dinheiro por alvo destruído
-
-// Vida do alvo = baseHp × (1 + hpGrowthLinearPerWave × (onda - 1)) × (1 + hpGrowthPerWave) ^ (onda - 1)
-// A parte linear dá o aumento constante do começo (a torre sente a diferença a cada onda) e a
-// composta leve (2%) garante que a vida nunca fica para trás do dano, que cresce com o nível.
-// Com os valores abaixo a partida fica apertada por volta da onda 300 (antes travava na ~150).
-export const ENEMY = Object.freeze({
-  orbitRadius: 205,   // distância à torre (acompanha o canvas maior em index.html)
-  spawnAngle: -Math.PI / 2, // todos surgem inicialmente na mesma posição
-  radius: 20,
-  baseHp: 400,          // vida na onda 1
-  hpGrowthPerWave: 0.02, // crescimento composto por onda (por cima da parte linear)
-  hpGrowthLinearPerWave: 0.15, // crescimento linear por onda (onda 2 = +15%, onda 3 = +30%...)
-  baseOmega: 0.9,     // velocidade angular (rad/s)
-  omegaStep: 0.05,    // cada inimigo varia a velocidade em múltiplos deste passo...
-  omegaVariants: 3    // ...entre 0 e (omegaVariants - 1) passos
-});
-
-// ---------- Chefe (BOSS) ----------
-// A cada BOSS.everyWaves ondas nasce um alvo especial: vida multiplicada, corpo maior e mais
-// lento, prêmio maior e ocupa BOSS.liveTargetsSlots espaços de alvos vivos (um comum ocupa 1).
-export const BOSS = Object.freeze({
-  everyWaves: 5,          // onda 5, 10, 15... tem chefe
-  hpScale: 12,            // vida = vida da onda × este valor
-  radiusScale: 2.2,       // corpo maior (facilita acertar)
-  omegaScale: 0.5,        // gira mais devagar
-  rewardScale: 8,         // ouro pago ao derrotar = prêmio normal × este valor
-  xpScale: 5,             // XP ao derrotar
-  liveTargetsSlots: 10    // ocupa 10 espaços em MAX_LIVE_TARGETS
-});
-
-// ---------- Loja de armas ----------
-// Custo de cada melhoria: posição 0 compra o nível 1, posição 1 compra o nível 2, etc.
-export const WEAPON_SLOT_UPGRADE_COSTS = [100, 200, 500, 1100, 2100, 3600, 5700, 8500];
-export const WEAPON_SLOT_UPGRADE_MAX_LEVEL = 8;
-
-// ---------- Efeitos especiais por arma ----------
-// Arma de fogo: bônus de dano por acerto consecutivo no mesmo alvo (10% no nível 0)...
-export const FIRE_REPEAT_HIT_DAMAGE_BASE = 0.1;
-// ...e +1 ponto percentual por melhoria. O acúmulo de acertos não tem limite.
-export const FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL = 0.01;
-// Flecha: % da vida máxima do alvo aplicado como veneno a cada acerto (acumula).
-export const ARROW_POISON_BASE_MAX_HP_PERCENT = 0.01;
-export const ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL = 0.007; // ponto percentual por melhoria
-export const ARROW_POISON_DURATION_SECONDS = 1;            // renova a cada acerto
-export const ARROW_POISON_TICK_INTERVAL_SECONDS = 1;       // intervalo entre pulsos de dano
-export const ARROW_HOMING_TURN_RATE = 4;                   // quão rápido a flecha corrige a rota
-
-// Fire Ball (id 'raio'): a explosão atinge quem estiver perto do alvo e deixa o alvo em chamas.
-// O dano de fogo NÃO acumula: aplicar de novo só reinicia o tempo. Todos os valores são
-// relativos ao dano do tiro, para escalar com a torre e com as melhorias da arma.
-export const FIREBALL = Object.freeze({
-  splashPercent: 0.5,        // dano da explosão nos vizinhos = 50% do tiro
-  splashRadius: 70,          // raio da explosão (px) a partir do centro do alvo
-  burnPercent: 0.25,         // fogo por segundo = 25% do dano do tiro...
-  burnPercentPerLevel: 0.02, // ...+2 pontos percentuais por melhoria
-  burnSeconds: 3,            // quanto tempo o alvo fica marcado (renovado a cada acerto)
-  burnTickSeconds: 0.5       // o fogo aplica o dano em pulsos de meio segundo
-});
-
-// Tesla, bumerangue e onda
-export const TESLA_FLASH_SECONDS = 0.16;
-// A Tesla é um para-raios no topo da torre: o raio sai desta altura, acima do centro da torre.
-export const TESLA_ROD_HEIGHT = 46;
-// A Flecha é uma pequena balestra girando na torre: os braços do arco ficam na frente do cano.
-// A balestra fica no MEIO da torre e gira no próprio eixo: pequena e centrada, não é um cano
-// que sai para fora como as outras armas.
+// ---------- Balestra da Flecha ----------
+// A Flecha é uma pequena balestra girando no MEIO da torre, no próprio eixo: pequena e
+// centrada, não é um cano que sai para fora como as outras armas.
 export const CROSSBOW = Object.freeze({
   armLength: 11,      // metade da abertura do arco
-  scale: 1.35,        // tamanho final da peça (a balestra é pequena e centrada)
+  scale: 1.35,        // tamanho final da peça
   stockBack: 13,      // quanto a coronha vai para trás do eixo
   stockFront: 15      // quanto a coronha vai para a frente do eixo
-});
-export const BOOMERANG = Object.freeze({
-  hitCooldown: 0.18    // intervalo mínimo entre colisões
-});
-export const WAVE_ATTACK = Object.freeze({
-  baseArcDegrees: 40,
-  thickness: 7,
-  // Nível máximo: a onda vai até o fim do alcance e VOLTA encolhendo. A volta bate de novo em
-  // todo mundo que ela encontrar (mesmo dano), então a arma ganha um segundo golpe de graça.
-  returnDamagePercent: 1
-});
-
-// ---------- Mira ----------
-export const AIM = Object.freeze({
-  iterations: 4,   // refinamentos da antecipação
-  turnSpeed: 12,   // suavização da rotação do cano
-  tolerance: 0.12  // erro angular (rad) aceito para atirar
 });

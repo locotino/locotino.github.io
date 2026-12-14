@@ -13,7 +13,7 @@ O que ele calcula:
   2. Tempo para matar (TTK) um alvo de cada onda.
   3. Vida/dano recebido: quanto tempo a torre leva para matar uma onda inteira.
   4. Simulação: uma torre que compra espaços e melhorias com o dinheiro que ganha,
-     contra ondas infinitas, para achar a onda em que ela "trava".
+     até o limite da partida, para conferir o ritmo de progressão.
 """
 import json
 import math
@@ -67,7 +67,7 @@ def load_config(path=CONFIG):
 
     cfg = {}
     for name in ["WEAPONS", "WEAPON_SLOT_COUNT", "WEAPON_SLOT_PRICE", "STARTING_MONEY", "INITIAL_STATS",
-                 "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "ENEMY_SPAWN_INTERVAL_SECONDS",
+                 "TOWER", "TOWER_XP", "ENEMIES_PER_WAVE", "MAX_WAVES", "ENEMY_SPAWN_INTERVAL_SECONDS",
                  "MAX_LIVE_TARGETS", "WAVE_DURATION_SECONDS", "MONEY_PER_KILL", "PASSIVE", "ENEMY", "BOSS", "WAVE_CLEAR_REWARD", "FIREBALL",
                  "WEAPON_SLOT_UPGRADE_COSTS", "WEAPON_SLOT_UPGRADE_MAX_LEVEL",
                  "FIRE_REPEAT_HIT_DAMAGE_BASE", "FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL",
@@ -82,21 +82,33 @@ def load_config(path=CONFIG):
 
 # ---------------------------------------------------------------- fórmulas do jogo
 def tower_damage(cfg, level):
-    c = max(0, level - 1)
+    c = max(0, min(level, cfg["TOWER"]["maxLevel"]) - 1)
     return cfg["TOWER"]["baseDamage"] + cfg["TOWER"]["damageIncrement"] * c * (c + 1) / 2
 
 
 def xp_to_next(cfg, level):
     x = cfg["TOWER_XP"]
-    return round(x["firstLevel"] * x["growth"] ** (level - 1))
+    return math.floor(x["firstLevel"] * x["growth"] ** (level - 1) + 0.5)
+
+
+def xp_per_kill(cfg, wave):
+    x = cfg["TOWER_XP"]
+    i = min(cfg["MAX_WAVES"] - 1, max(0, wave - 1))
+    return math.floor(x["perKill"] + x["waveGrowthAmount"] * (i / cfg["MAX_WAVES"]) ** 4 + 0.5)
 
 
 def wave_hp(cfg, wave):
-    """Vida do alvo: baseHp × (1 + linear×(onda-1)) × (1 + composto)^(onda-1) — igual a enemies.js."""
+    """Vida comum: baseHp + hpGrowthAmount × ((onda-1)/100)^4 — igual a enemies.js."""
     e = cfg["ENEMY"]
-    steps = max(0, wave - 1)
-    lin = e.get("hpGrowthLinearPerWave", 0)
-    return round(e["baseHp"] * (1 + lin * steps) * (1 + e["hpGrowthPerWave"]) ** steps)
+    i = max(0, wave - 1)
+    return math.floor(e["baseHp"] + e["hpGrowthAmount"] * (i / 100) ** 4 + 0.5)
+
+
+def boss_hp(cfg, wave):
+    """Vida do chefe: mesma curva aditiva dos comuns, com baseHp própria."""
+    e = cfg["ENEMY"]
+    i = max(0, wave - 1)
+    return math.floor(cfg["BOSS"]["baseHp"] + e["hpGrowthAmount"] * (i / 100) ** 4 + 0.5)
 
 
 def passive_bonus(cfg, weapons, effect):
@@ -185,7 +197,7 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
     gold = cfg["INITIAL_STATS"]["gold"]
     level, xp, wave = 1, 0, 1
     targets = []  # dicts: hp, maxHp, theta, omega
-    queue = []    # (remaining, hp, cooldown)
+    queue = []    # (remaining, hp, cooldown, boss, wave)
     kills = kills_toward = 0
     spent = 0
     wave_time = cfg["WAVE_DURATION_SECONDS"]
@@ -198,9 +210,10 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
     next_id = 0
     dps_window = []
 
-    def spawn(hp, boss=False):
+    def spawn(hp, boss=False, spawn_wave=None):
         nonlocal next_id
         targets.append({"id": next_id, "hp": hp, "maxHp": hp, "boss": boss,
+                        "wave": wave if spawn_wave is None else spawn_wave,
                         "theta": cfg["ENEMY"]["spawnAngle"],
                         "omega": cfg["ENEMY"]["baseOmega"] + ((next_id + 1) % omega_variants) * cfg["ENEMY"]["omegaStep"],
                         "poison": 0.0})
@@ -217,14 +230,17 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
 
     def new_wave():
         nonlocal wave, wave_time
+        if wave >= cfg["MAX_WAVES"]:
+            return
         wave += 1
         wave_time = cfg["WAVE_DURATION_SECONDS"]
-        queue.append([cfg["ENEMIES_PER_WAVE"], wave_hp(cfg, wave), cfg["ENEMY_SPAWN_INTERVAL_SECONDS"]])
-        if boss_wave(wave):  # o chefe entra depois dos comuns
-            queue.append([1, round(wave_hp(cfg, wave) * cfg["BOSS"]["hpScale"]),
-                          cfg["ENEMY_SPAWN_INTERVAL_SECONDS"]])
+        if boss_wave(wave):  # o chefe aparece antes dos inimigos comuns da onda
+            queue.append([1, boss_hp(cfg, wave), cfg["ENEMY_SPAWN_INTERVAL_SECONDS"], True, wave])
+        queue.append([cfg["ENEMIES_PER_WAVE"], wave_hp(cfg, wave),
+                      cfg["ENEMY_SPAWN_INTERVAL_SECONDS"], False, wave])
 
-    queue.append([cfg["ENEMIES_PER_WAVE"], wave_hp(cfg, 1), cfg["ENEMY_SPAWN_INTERVAL_SECONDS"]])
+    queue.append([cfg["ENEMIES_PER_WAVE"], wave_hp(cfg, 1),
+                  cfg["ENEMY_SPAWN_INTERVAL_SECONDS"], False, 1])
 
     def spend():
         """Torre automática: compra espaço vazio e melhora a arma com melhor custo-benefício."""
@@ -264,7 +280,7 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
             q = queue[0]
             q[2] -= dt
             while queue and q[2] <= 0 and q[0] > 0:
-                spawn(q[1])
+                spawn(q[1], q[3], q[4])
                 q[0] -= 1
                 if sum(cfg["BOSS"]["liveTargetsSlots"] if t.get("boss") else 1 for t in targets) > cfg["MAX_LIVE_TARGETS"]:
                     game_over = f"alvos vivos > {cfg['MAX_LIVE_TARGETS']} (onda {wave})"
@@ -329,21 +345,27 @@ def simulate(cfg, seconds=600, strategy="equilibrado", seed=1):
                 kills += 1
                 kills_toward += 1
                 # chefe paga e dá mais XP, mas conta como um abate só
+                earned_xp = xp_per_kill(cfg, tg["wave"])
                 if tg.get("boss"):
                     gold += round(kill_reward * cfg["BOSS"]["rewardScale"])
-                    xp += cfg["TOWER_XP"]["perKill"] * cfg["BOSS"]["xpScale"]
+                    xp += earned_xp * cfg["BOSS"]["xpScale"]
                 else:
                     gold += kill_reward
-                    xp += cfg["TOWER_XP"]["perKill"]
-                while xp >= xp_to_next(cfg, level):
+                    xp += earned_xp
+                while level < cfg["TOWER"]["maxLevel"] and xp >= xp_to_next(cfg, level):
                     xp -= xp_to_next(cfg, level)
                     level += 1
+                if level == cfg["TOWER"]["maxLevel"]:
+                    xp = 0
                 if kills_toward >= cfg["ENEMIES_PER_WAVE"]:
                     kills_toward -= cfg["ENEMIES_PER_WAVE"]
                     new_wave()
         if not targets and not queue:
             pay_clear_reward()   # onda vencida
-            new_wave()
+            if wave >= cfg["MAX_WAVES"]:
+                game_over = "ondas concluídas"
+            else:
+                new_wave()
         spend()
         if abs(t - round(t)) < dt / 2:
             wave_log.append((round(t), wave, level, len(targets), gold, sum(1 for s in slots if s),
@@ -398,8 +420,7 @@ def main():
     print("Config lido de", CONFIG.relative_to(ROOT))
     print(f"Torre: base {cfg['TOWER']['baseDamage']} + {cfg['TOWER']['damageIncrement']} acumulado/nível")
     print(f"Alvos: vida onda 1 = {cfg['ENEMY']['baseHp']}, "
-          f"+{cfg['ENEMY'].get('hpGrowthLinearPerWave', 0)*100:.0f}% linear e "
-          f"+{cfg['ENEMY']['hpGrowthPerWave']*100:.1f}% composto por onda")
+          f"curva +{cfg['ENEMY']['hpGrowthAmount']:,} × (i/100)^4".replace(",", "."))
     print(f"Econ: R$ {cfg['MONEY_PER_KILL']}/morte · espaço R$ {cfg['WEAPON_SLOT_PRICE']} · "
           f"início R$ {cfg['INITIAL_STATS']['gold']} · melhorias {cfg['WEAPON_SLOT_UPGRADE_COSTS']}")
     tabela_dps(cfg, 1)

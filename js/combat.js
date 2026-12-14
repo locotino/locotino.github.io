@@ -1,10 +1,14 @@
-// Dano, mortes e recompensas.
-import { BOSS, ENEMIES_PER_WAVE, TOWER_XP } from './config.js';
+// Dano, mortes e recompensas: é aqui que um alvo recebe dano, morre, paga o jogador e,
+// quando os alvos acabam (ou o limite de abates chega), a onda anda.
+import { BOSS, ENEMIES_PER_WAVE, MAX_WAVES } from './config.js';
 import { moneyPerKill } from './stats.js';
-import { gainXp } from './progression.js';
+import { gainXp, xpPerKillAtWave } from './progression.js';
 import { advanceWave, WAVE_END } from './waves.js';
 import { liveSlotsUsed } from './enemies.js';
 
+// Aplica dano a um alvo.
+//   sourceWeapon  arma que causou o dano (alimenta o DPS); pode ser null
+//   isPoison      só muda a cor do número flutuante (veneno/fogo aparecem em verde)
 export function damageTarget(state, enemy, rawDamage, sourceWeapon, isPoison = false) {
   if (!state.targets.includes(enemy)) return; // já morreu neste quadro: evita pagar duas vezes
   const dealt = Math.max(1, Math.round(rawDamage));
@@ -21,39 +25,58 @@ export function damageTarget(state, enemy, rawDamage, sourceWeapon, isPoison = f
   if (enemy.hp <= 0) killTarget(state, enemy);
 }
 
+// ---------- Morte de um alvo ----------
 function killTarget(state, enemy) {
-  const { stats, targets, floats } = state;
-  // O chefe paga (e dá XP) bem mais, mas conta como um abate só para a próxima onda.
+  payKill(state, enemy);
+  removeFromField(state, enemy);
+  releaseWeaponLocks(state, enemy);
+  advanceWaveAfterKill(state);
+  state.dirty = true;
+}
+
+// Dinheiro, XP e contagem de abates. O chefe paga (e dá XP) bem mais, mas conta como um
+// abate só para a próxima onda.
+function payKill(state, enemy) {
+  const { stats } = state;
   const reward = Math.round(moneyPerKill(state) * (enemy.boss ? BOSS.rewardScale : 1));
   stats.kills++;
-  stats.killsTowardNextWave++;
+  if (stats.wave < MAX_WAVES) stats.killsTowardNextWave++;
   stats.gold += reward;
-  gainXp(state, TOWER_XP.perKill * (enemy.boss ? BOSS.xpScale : 1));
-  floats.push({
+  gainXp(state, xpPerKillAtWave(enemy.wave ?? stats.wave) * (enemy.boss ? BOSS.xpScale : 1));
+  state.floats.push({
     x: enemy.x, y: enemy.y - enemy.r - 16, t: enemy.boss ? 2 : 1,
     txt: enemy.boss ? `CHEFE! +R$ ${reward}` : `+R$ ${reward}`, gold: true
   });
+}
 
-  targets.splice(targets.indexOf(enemy), 1);
-  stats.aliveTargets = liveSlotsUsed(targets);
+function removeFromField(state, enemy) {
+  state.targets.splice(state.targets.indexOf(enemy), 1);
+  state.stats.aliveTargets = liveSlotsUsed(state.targets);
   state.sounds.push('morteAlvo'); // o laço principal toca (ver js/audio.js)
+}
 
-  // Armas que miravam este alvo precisam escolher outro.
+// Armas que miravam este alvo precisam escolher outro.
+function releaseWeaponLocks(state, enemy) {
   for (const weapon of state.weapons) {
     if (weapon.lockedTarget !== enemy) continue;
     weapon.lockedTarget = null;
-    if (weapon.id === 'fogo') {
+    if (weapon.id === 'fogo') { // a GATLING GUN perde o combo do alvo que morreu
       weapon.damageTargetId = null;
       weapon.consecutiveHits = 0;
     }
   }
+}
 
-  while (stats.killsTowardNextWave >= ENEMIES_PER_WAVE) {
+// Uma onda nova começa em dois casos:
+//   KILL_LIMIT  a cada ENEMIES_PER_WAVE abates, mesmo com alvos antigos ainda vivos;
+//   CLEARED     o campo ficou vazio (e não há ninguém na fila para aparecer).
+function advanceWaveAfterKill(state) {
+  const { stats } = state;
+  while (stats.wave < MAX_WAVES && stats.killsTowardNextWave >= ENEMIES_PER_WAVE) {
     stats.killsTowardNextWave -= ENEMIES_PER_WAVE;
     advanceWave(state, WAVE_END.KILL_LIMIT);
   }
-  if (targets.length === 0 && state.enemySpawnQueue.length === 0) {
+  if (state.targets.length === 0 && state.enemySpawnQueue.length === 0) {
     advanceWave(state, WAVE_END.CLEARED);
   }
-  state.dirty = true;
 }

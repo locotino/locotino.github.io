@@ -98,10 +98,9 @@ RANGE = 260.0
 ORBIT = 205.0
 ENEMY_RADIUS = 20.0
 
-# vida do alvo: usa a formula do config (baseHp x linear x composto) numa onda de referencia
+# vida do alvo: baseHp + hpGrowthAmount x ((onda - 1) / 100)^4
 ENEMY_BASE = num(r"baseHp:\s*([\d.]+)")
-ENEMY_LIN = num(r"hpGrowthLinearPerWave:\s*([\d.]+)")
-ENEMY_COMP = num(r"hpGrowthPerWave:\s*([\d.]+)")
+ENEMY_GROWTH = num(r"hpGrowthAmount:\s*([\d.]+)")
 
 
 def tower_damage(level):
@@ -110,7 +109,8 @@ def tower_damage(level):
 
 
 def enemy_hp(wave):
-    return ENEMY_BASE * (1 + ENEMY_LIN * (wave - 1)) * (1 + ENEMY_COMP) ** (wave - 1)
+    i = max(0, wave - 1)
+    return int(ENEMY_BASE + ENEMY_GROWTH * (i / 100) ** 4 + 0.5)
 
 
 # ---------- multiplicador de alvos com 15 alvos vivos ----------
@@ -349,7 +349,7 @@ premissas = [
     ["Raio do alvo", ENEMY_RADIUS, "ENEMY.radius"],
     ["Nível da torre (aba DPS por nível)", NIVEL_TORRE, "Referência de meio de partida"],
     ["Onda de referência", ONDA, "Usada só para o veneno da Flecha (% da vida máxima)"],
-    ["Vida do alvo na onda de referência", round(enemy_hp(ONDA)), "Fórmula do config: base × linear × composto"],
+    ["Vida do alvo na onda de referência", round(enemy_hp(ONDA)), "Fórmula do config: base + crescimento × ((onda-1)/100)^4"],
     ["Espaçamento entre alvos", round(2 * 3.14159 * ORBIT / ALVOS), "Arco médio entre 15 alvos na órbita (px)"],
     ["Marcas do Canhão", f"{1 + 0} a {1 + MAX_LEVEL}", "leaveCannonMarks: 1 + nível, dano cheio"],
     ["Combo da GATLING", f"+{FIRE_COMBO_BASE:.0%} por acerto (+{FIRE_COMBO_PER_LEVEL:.0%}/nível)",

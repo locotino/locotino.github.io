@@ -1,14 +1,18 @@
 // Torre: mira, disparo e recarga de cada arma equipada.
-import { AIM, TESLA_FLASH_SECONDS, TESLA_ROD_HEIGHT, WEAPON_SLOT_UPGRADE_MAX_LEVEL, WAVE_ATTACK, PASSIVE_FX } from './config.js';
+// Cada arma tem a sua forma de atirar; fireWeapon() escolhe pela tabela FIRE_HANDLERS.
+import {
+  AIM, BOOMERANG, TESLA_FLASH_SECONDS, TESLA_ROD_HEIGHT, WAVE_ATTACK, WEAPON_SLOT_UPGRADE_MAX_LEVEL
+} from './config.js';
 import { weaponDamage, weaponCooldown } from './stats.js';
 import { acquireTarget, aimAngle, distanceToTower } from './targeting.js';
 import { damageTarget } from './combat.js';
 
-const BUMERANGUE_PORT_LENGTH = PASSIVE_FX.bumeranguePortLength;
-
 const normalizeAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
-// Tesla: o choque salta de alvo em alvo (sempre para o mais próximo do anterior).
+// ---------- Como cada arma atira ----------
+
+// Tesla: o choque salta de alvo em alvo (sempre para o mais próximo do anterior) e o dano é
+// aplicado na hora; o "tiro" criado é só o clarão visual.
 function fireTesla(state, weapon, primary) {
   // Nível máximo: o choque atinge todos os alvos vivos.
   const maxTargets = weapon.slotLevel >= WEAPON_SLOT_UPGRADE_MAX_LEVEL
@@ -38,9 +42,12 @@ function fireTesla(state, weapon, primary) {
   hits.forEach(enemy => damageTarget(state, enemy, damage, weapon));
 }
 
+// Sonic Wave: um pulso que se expande da torre. O arco cresce de baseArcDegrees até 360° com
+// o nível da melhoria; o dano é aplicado pelo projectiles.js enquanto a onda passa pelos alvos.
 function fireWave(state, weapon) {
   const progress = Math.max(0, Math.min(1, weapon.slotLevel / WEAPON_SLOT_UPGRADE_MAX_LEVEL));
   const arcDegrees = WAVE_ATTACK.baseArcDegrees + (360 - WAVE_ATTACK.baseArcDegrees) * progress;
+  const damage = weaponDamage(state, weapon);
   state.shots.push({
     type: 'onda',
     x: state.tower.x,
@@ -53,25 +60,19 @@ function fireWave(state, weapon) {
     arcWidth: arcDegrees * Math.PI / 180,
     speed: weapon.speed,
     thickness: WAVE_ATTACK.thickness,
-    dmg: weaponDamage(state, weapon),
+    dmg: damage,
     hitIds: [],
     // No nível máximo a onda volta (e bate de novo): ela nasce já marcada para voltar.
     returns: weapon.slotLevel >= WEAPON_SLOT_UPGRADE_MAX_LEVEL,
     phase: 'out',             // 'out' = indo, 'back' = voltando
-    returnDmg: weaponDamage(state, weapon) * WAVE_ATTACK.returnDamagePercent,
+    returnDmg: damage * WAVE_ATTACK.returnDamagePercent,
     returnHitIds: []
   });
 }
 
-export function fireWeapon(state, weapon, enemy) {
-  if (weapon.id === 'onda') return fireWave(state, weapon);
-  if (weapon.id === 'tesla') return fireTesla(state, weapon, enemy);
-  const muzzle = weapon.len - 4;
-  // O Bumerangue não sai do meio da torre: ele sai pela saída fixa ao sul.
-  const origin = weapon.id === 'bume'
-    ? { x: state.tower.x, y: state.tower.y + BUMERANGUE_PORT_LENGTH }
-    : { x: state.tower.x + Math.cos(weapon.angle) * muzzle, y: state.tower.y + Math.sin(weapon.angle) * muzzle };
-  state.shots.push({
+// Projétil base: sai de "origin" na direção do cano, na velocidade da arma, mirando em "enemy".
+function newProjectile(state, weapon, enemy, origin) {
+  return {
     x: origin.x,
     y: origin.y,
     vx: Math.cos(weapon.angle) * weapon.speed,
@@ -79,15 +80,42 @@ export function fireWeapon(state, weapon, enemy) {
     type: weapon.id,
     r: weapon.r,
     dmg: weaponDamage(state, weapon),
-    targetId: enemy.id,
-    ...(weapon.id === 'bume' && {
-      orbitRadius: distanceToTower(state, enemy),
-      orbitAngle: weapon.angle,
-      hitsRemaining: 1 + weapon.slotLevel
-    })
+    targetId: enemy.id
+  };
+}
+
+// Flecha, GATLING GUN, canhão e Fire Ball: saem da boca do cano.
+function fireProjectile(state, weapon, enemy) {
+  const muzzle = weapon.len - 4;
+  state.shots.push(newProjectile(state, weapon, enemy, {
+    x: state.tower.x + Math.cos(weapon.angle) * muzzle,
+    y: state.tower.y + Math.sin(weapon.angle) * muzzle
+  }));
+}
+
+// O Bumerangue não sai do meio da torre: ele sai pela saída fixa ao sul. Depois de chegar à
+// distância do alvo, orbita a torre até gastar os acertos (1 + nível da melhoria).
+function fireBoomerang(state, weapon, enemy) {
+  const port = { x: state.tower.x, y: state.tower.y + BOOMERANG.portLength };
+  state.shots.push({
+    ...newProjectile(state, weapon, enemy, port),
+    orbitRadius: distanceToTower(state, enemy),
+    orbitAngle: weapon.angle,
+    hitsRemaining: 1 + weapon.slotLevel
   });
 }
 
+// Armas com disparo próprio. Quem não está aqui atira um projétil comum (fireProjectile).
+const FIRE_HANDLERS = { onda: fireWave, tesla: fireTesla, bume: fireBoomerang };
+
+export function fireWeapon(state, weapon, enemy) {
+  (FIRE_HANDLERS[weapon.id] || fireProjectile)(state, weapon, enemy);
+}
+
+// ---------- Laço das armas ----------
+// A cada quadro, cada arma ligada escolhe um alvo, gira o cano até ele (suavizado) e atira
+// quando a recarga acaba e a mira está dentro da tolerância. A recarga só corre enquanto há
+// um alvo no alcance.
 export function updateWeapons(state, dt) {
   for (const weapon of state.weapons) {
     if (!weapon.on || weapon.passive) continue; // passivas não miram nem atiram

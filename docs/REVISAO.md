@@ -1,4 +1,62 @@
-# Revisão do código
+# Revisões do código
+
+## Revisão 3 (quatro pontos de atenção da revisão 2)
+
+| # | Problema | Correção |
+|---|---|---|
+| 1 | **Fire Ball:** cada vizinho atingido criava um anel de explosão no mesmo lugar (3 vizinhos = 3 anéis empilhados, mais opacos) | `applyFireBall` cria **um anel por tiro**, e nenhum quando não há vizinho. Só muda o visual; dano e alvos são os mesmos |
+| 2 | **Bumerangue:** o ponto de saída dependia de `PASSIVE_FX.bumeranguePortLength`, que estava na seção *visual* do config. Mexer num número "de enfeite" mudava a simulação | `portLength` e `portWidth` foram para `BOOMERANG` (seção de efeitos das armas). `PASSIVE_FX` voltou a ser só visual |
+| 3 | **Tempo fora da aba:** o `main.js` recuperava todo o tempo perdido. Horas de suspensão = milhões de passos de uma vez | Novo `js/clock.js`, testável no Node: recupera no máximo `SIMULATION.maxCatchUpSeconds` (10 min) e descarta o resto. Medido: 10 min de jogo levam ~0,4 a 0,6 s para simular |
+| 4 | **Acessibilidade:** o cartão da loja era `role="button"` com um `<button>` de troca dentro | O cartão é um `<article>` com um **botão de verdade** (`.slot-main`) para comprar/melhorar; o botão de troca é **irmão** dele, não filho. Foco, Enter e Espaço funcionam nativamente. O mouse continua clicando no cartão inteiro (o clique sobe até o `<article>`). O foco aparece no cartão todo (`:has(.slot-main:focus-visible)`) e o teclado também abre os detalhes (`:focus-within`) |
+
+**Conferência de que a jogabilidade não mudou:** a mesma partida de 10 minutos (sorteio fixo, 8 armas, melhorias e troca) dá resultado idêntico antes e depois das quatro correções: abates, ouro, onda, nível, XP e dano de cada arma.
+
+**Testes:** 71 passando (eram 61). Novos: um anel só por tiro da Fire Ball; sem vizinhos, nenhum anel; o bumerangue nasce em `BOOMERANG.portLength`; seis testes do relógio; e um de acessibilidade (o `<article>` não finge ser botão, o botão de troca não fica dentro do principal, o clique no botão principal compra e melhora, e `aria-disabled` acompanha o dinheiro). O DOM falso dos testes agora registra atributos e tipo de elemento.
+
+**Atenção ao subir:** o CSS novo usa `:has()` (Chrome/Edge 105+, Safari 15.4+, Firefox 121+). Em navegador mais antigo só deixa de aparecer o contorno de foco do cartão; tudo continua funcionando.
+
+---
+
+## Revisão 2 (passivas, chefe, ondas, áudio, Fire Ball, Sonic Wave)
+
+### O que mudou na organização
+
+| Antes | Depois |
+|---|---|
+| `renderer.js` com 742 linhas | `renderer.js` (35 linhas) + `js/render/` com 6 módulos por assunto: `common`, `tower`, `shots`, `enemies`, `ambient`, `overlay`. O código de desenho foi **movido, não reescrito** |
+| `config.js` com seções fora de ordem, comentários que sobraram de versões antigas ("11 armas", "era +20% / +15%") e um comentário solto sobre passivas | 9 seções numeradas (jogador/torre, armas, passivas, efeitos, ondas, chefe, loja, mira, visual) com o cabeçalho explicando o que as ferramentas Python esperam do formato. **Os 34 valores exportados são idênticos** (conferido por script) |
+| `weapons.js` com cadeia de `if` para cada arma | Tabela `FIRE_HANDLERS`; projétil base em `newProjectile`, usado pela flecha, GATLING, canhão, Fire Ball e bumerangue |
+| `projectiles.js`: `updateShots` com dois blocos idênticos para Tesla e explosão e movimento misturado com colisão | `VISUAL_ONLY_TYPES`, `moveProjectile`, `findHitTarget`, `isOutsideArena` |
+| `combat.js`: `killTarget` fazia cinco coisas | `payKill`, `removeFromField`, `releaseWeaponLocks`, `advanceWaveAfterKill` |
+| `shop.js` repetia o sorteio da arma em comprar e trocar | `pickRandomWeapon` |
+| `ui.js`: opção `details` sombreada por uma variável local `details` dentro de `createSlotView` | Opção renomeada para `showDetails`; `renderSlot` dividido em `renderRerollButton`, `weaponSummary`; `renderHud` em `renderStatus` e `renderTowerLevel` |
+| `main.js` sem comentários sobre os dois laços | Seções comentadas (som, novo jogo, simulação, quadro) |
+| `tower.js`: `NO_BARREL` recriado a cada quadro; o número `8` (nível máximo) escrito à mão no desenho | Constante de módulo e `WEAPON_SLOT_UPGRADE_MAX_LEVEL` |
+| `stats.wavesCleared \|\| 0` | Removido (o estado já nasce com 0) |
+
+### Testes: estavam quebrados
+
+Ao abrir o projeto, `npm test` falhava em **todos** os arquivos de teste:
+
+- `smoke.test.mjs` nem carregava: `advanceWave` era importado duas vezes (erro de sintaxe). Isso escondia **16 testes** que já estavam desatualizados depois dos rebalanceamentos.
+- `browser-modules.test.mjs` usava um DOM falso **compartilhado** entre os testes: os cartões criados por um teste continuavam na lista do próximo e os cliques iam para o jogo errado. Agora cada teste começa com um DOM novo, e o clique do DOM falso "sobe" para os pais (assim o `stopPropagation` do botão de troca é testado de verdade).
+
+Os testes desatualizados eram consequência das mudanças de balanceamento e de regras, não bugs do jogo: espaço custa R$ 1500 e não 100; as passivas têm `passivePerLevel` diferentes; a onda vencida paga R$ 200 e isso entra no ouro; o chefe ocupa 10 espaços em `aliveTargets`; a Sonic Wave no nível máximo volta; o bumerangue não some no último acerto, volta pela saída ao sul; a Fire Ball dispara a cada ~1,4 s. Cada teste foi ajustado para **ler o valor do `config.js`** em vez de repetir o número. O teste "duas cópias da mesma passiva somam o bônus" deixou de fazer sentido (cada passiva é única) e virou "o sorteio nunca repete uma arma".
+
+Novo: `tests/render.test.mjs` percorre todos os desenhos com um canvas falso (as 7 armas de ataque, as 3 passivas, chefe, veneno, fogo e tela de fim de jogo).
+
+Resultado: **61 testes, todos passando.**
+
+### Pontos de atenção
+
+Os quatro pontos desta revisão foram corrigidos na **Revisão 3** (acima). Ficam em aberto:
+
+- **Marcas do canhão** continuam sem expirar (ver revisão 1).
+- **`planilha-stats-armas.xlsx`** fica na raiz porque `tools/dps_table.py` grava lá. Dá para movê-la para `docs/` ajustando o script.
+
+---
+
+## Revisão 1 (primeira organização em módulos)
 
 ## O que foi organizado
 

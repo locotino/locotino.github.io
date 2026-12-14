@@ -75,6 +75,14 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 .weapon .weapon-damage{font-size:.85rem;margin-top:2px}
 .weapon .weapon-details{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
 .weapon .weapon-details span{font-size:.82rem;line-height:1.3}
+/* O botão principal do cartão (.slot-main) é só a "casca" de acessibilidade: parece texto comum.
+   O cartão inteiro continua clicável com o mouse (ver createSlotView em js/ui.js). */
+.weapon .slot-main{
+  display:block;width:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;
+  color:inherit;font:inherit;text-align:left;cursor:pointer;
+}
+.weapon .slot-main:hover:not(:disabled){border-color:transparent}
+.weapon .slot-main:focus-visible{outline:none}   /* o foco aparece no cartão inteiro (regra abaixo) */
 /* Texto de ação no lugar do botão: o cartão inteiro é clicável. */
 .weapon .slot-hint{margin-top:6px;font-size:.85rem;font-weight:700;text-align:center;color:var(--muted)}
 /* Botão de troca: pequeno, dentro do cartão, e claramente separado do clique de melhorar. */
@@ -109,7 +117,7 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 /* Sem dinheiro: apagado e sem convite ao clique. No máximo: tom neutro. */
 .weapon:not(.ready):not(.locked){border-color:var(--line)}
 .weapon:not(.ready) .slot-hint{font-weight:400}
-.weapon:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.weapon:has(.slot-main:focus-visible){outline:3px solid var(--ok);outline-offset:2px}
 .weapon.maxed{border-style:solid;opacity:.85}
 /* Passivas: borda tracejada para o jogador ver de longe que aquela arma não atira. */
 .weapon.passive{border-style:dashed}
@@ -117,7 +125,8 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 .weapon.passive.ready{border-style:solid}
 @media (hover:hover){
   .weapon:not(.locked):hover{z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.18)}
-  .weapon:not(.locked):hover .weapon-details{display:block}   /* sobrepõe o [hidden] */
+  .weapon:not(.locked):hover .weapon-details,
+  .weapon:not(.locked):focus-within .weapon-details{display:block}   /* sobrepõe o [hidden]; foco = teclado */
 }
 /* Celular: sem hover, os detalhes aparecem no toque (:active) enquanto o dedo está no cartão. */
 @media (hover:none){

@@ -4,7 +4,9 @@ import { MONEY_PER_KILL, WEAPON_SLOT_UPGRADE_COSTS } from './config.js';
 import { towerDamage } from './progression.js';
 import { damageMultiplier, goldMultiplier, rateMultiplier } from './passives.js';
 
+// Dinheiro por abate já com a Mineração (o prêmio de onda e o chefe são tratados em outro lugar).
 export const moneyPerKill = state => Math.round(MONEY_PER_KILL * goldMultiplier(state));
+// Preço da próxima melhoria de um espaço que está no nível "level" (undefined no nível máximo).
 export const slotUpgradeCost = level => WEAPON_SLOT_UPGRADE_COSTS[level];
 
 // Dano da arma = dano da torre (com o Núcleo) × % da arma × bônus das melhorias.

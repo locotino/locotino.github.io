@@ -1,22 +1,25 @@
-// Ponto de entrada: monta o jogo, a interface e o desenho, e roda o loop.
+// Ponto de entrada: monta o jogo, a interface e o desenho, e roda os dois laços.
+//
+//   Simulação (setInterval, 60x/s)   avança o jogo em passos fixos, mesmo com a aba escondida
+//   Quadro (requestAnimationFrame)   toca sons, atualiza a interface e desenha o canvas
 import { createGame } from './game.js';
 import { createGameUI } from './ui.js';
 import { createRenderer } from './renderer.js';
 import { isDevMode, setupDevTools } from './dev.js';
 import { createAudio } from './audio.js';
-
-const SIMULATION_STEP_SECONDS = 1 / 60;
-const SIMULATION_INTERVAL_MS = 1000 / 60;
+import { createSimulationClock } from './clock.js';
+import { SIMULATION } from './config.js';
 
 const canvas = document.getElementById('c');
 const game = createGame({ width: canvas.width, height: canvas.height });
 // Os números de apoio só aparecem no modo DEV (?dev ou localhost); para o jogador o cartão
-// de cada arma fica com nome, nível, DPS e o botão de melhoria.
-const ui = createGameUI(game, { details: isDevMode() });
+// de cada arma fica com nome, nível, DPS e a dica de preço.
+const ui = createGameUI(game, { showDetails: isDevMode() });
 const renderer = createRenderer(canvas);
 const devTools = setupDevTools(game);
 const audio = createAudio();
 
+// ---------- Som ----------
 // O navegador só libera som depois de um gesto do jogador.
 const unlockAudio = () => audio.unlock();
 document.addEventListener('pointerdown', unlockAudio, { once: true });
@@ -35,30 +38,27 @@ soundToggle.addEventListener('click', () => {
 });
 refreshSoundButton();
 
+// ---------- Novo jogo ----------
 document.getElementById('newGame').addEventListener('click', () => {
   if (!window.confirm('Começar um novo jogo? O progresso atual da partida será perdido.')) return;
   game.reset();
 });
 
-let lastSimulationTime = performance.now();
-let simulationAccumulator = 0;
+// ---------- Laço da simulação ----------
+// Usa o relógio real: se o navegador atrasar (ou a aba voltar do segundo plano), roda os
+// passos fixos que faltam para "alcançar" o tempo que passou, até SIMULATION.maxCatchUpSeconds
+// (ver js/clock.js).
+const clock = createSimulationClock({ ...SIMULATION, startMs: performance.now() });
 function updateSimulation() {
-  const now = performance.now();
-  simulationAccumulator += (now - lastSimulationTime) / 1000;
-  lastSimulationTime = now;
-
-  while (simulationAccumulator >= SIMULATION_STEP_SECONDS && !game.state.gameOver) {
-    game.update(SIMULATION_STEP_SECONDS);
-    simulationAccumulator -= SIMULATION_STEP_SECONDS;
-  }
-  if (game.state.gameOver) simulationAccumulator = 0;
+  clock.tick(performance.now(), step => game.update(step), () => game.state.gameOver);
 }
 
-setInterval(updateSimulation, SIMULATION_INTERVAL_MS);
+setInterval(updateSimulation, SIMULATION.stepSeconds * 1000);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) updateSimulation();
+  if (!document.hidden) updateSimulation(); // aba voltou: recupera o tempo perdido
 });
 
+// ---------- Laço do quadro ----------
 function frame() {
   audio.drain(game.state); // toca os sons que a simulação pediu (morte de alvo)
   if (game.state.dirty) { // só redesenha a interface quando algo importante mudou

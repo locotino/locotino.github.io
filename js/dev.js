@@ -7,7 +7,9 @@ export function isDevMode() {
     ['localhost', '127.0.0.1'].includes(location.hostname);
 }
 
-// Ações (sem DOM, fáceis de testar).
+// ---------- Ações (sem DOM, fáceis de testar) ----------
+
+// Equipa a arma no primeiro espaço vazio, de graça. Devolve a arma, ou null se não deu.
 export function equipFree(state, weaponId) {
   const slot = state.weaponSlots.find(candidate => !candidate.weapon);
   const weapon = state.weapons.find(candidate => candidate.id === weaponId && !candidate.on);
@@ -16,6 +18,7 @@ export function equipFree(state, weaponId) {
   return weapon;
 }
 
+// Dinheiro de teste.
 export function addGold(state, amount = 100000) {
   state.stats.gold += amount;
   state.dirty = true;
@@ -26,6 +29,7 @@ export function levelUpTower(state) {
   gainXp(state, xpToNextLevel(state.stats.level) - state.stats.xp);
 }
 
+// Soma vida a todos os alvos vivos e à vida das próximas ondas. false se não há alvos.
 export function addTargetHealth(state, amount = 100) {
   if (!state.targets.length) return false;
   state.waveHp += amount;
@@ -34,6 +38,7 @@ export function addTargetHealth(state, amount = 100) {
   return true;
 }
 
+// ---------- Painel DEV ----------
 // Liga o painel DEV da barra lateral. Retorna { refresh } ou null se o modo dev estiver desligado.
 export function setupDevTools(game) {
   if (!isDevMode()) return null;

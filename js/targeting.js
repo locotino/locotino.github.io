@@ -5,9 +5,11 @@ import { WEAPON_SLOT_UPGRADE_MAX_LEVEL, AIM } from './config.js';
 const prefersUnpoisoned = weapon =>
   weapon.id === 'flecha' && weapon.slotLevel >= WEAPON_SLOT_UPGRADE_MAX_LEVEL;
 
+// Distância (px) do alvo ao centro da torre.
 export const distanceToTower = (state, enemy) =>
   Math.hypot(enemy.x - state.tower.x, enemy.y - state.tower.y);
 
+// Alvo mais próximo da torre (a flecha no nível máximo evita os já envenenados).
 export function nearestTarget(state, weapon) {
   const unpoisoned = prefersUnpoisoned(weapon)
     ? state.targets.filter(enemy => enemy.poisonTimeRemaining <= 0)

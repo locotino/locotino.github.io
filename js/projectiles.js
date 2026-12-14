@@ -1,10 +1,12 @@
-// Movimento e colisão dos projéteis.
-import { BOOMERANG, ARROW_HOMING_TURN_RATE, PASSIVE_FX } from './config.js';
+// Movimento e colisão dos projéteis. Cada tipo de tiro tem a sua regra de movimento; o dano
+// de cada acerto sai de onHit() e o efeito especial da arma fica em effects.js.
+import { BOOMERANG, ARROW_HOMING_TURN_RATE } from './config.js';
 import { getWeapon } from './state.js';
 import { damageTarget } from './combat.js';
 import { leaveCannonMarks, applyArrowPoison, applyFireBall, fireComboDamage } from './effects.js';
 
-// Bumerangue: ganha raio até o alvo e depois orbita a torre.
+// Bumerangue: sai da torre em linha reta até a distância do alvo (orbitRadius) e, ao chegar,
+// passa a orbitar a torre nessa distância, na mesma velocidade.
 function moveBoomerang(state, shot, dt) {
   shot.age = (shot.age || 0) + dt;
   shot.hcool = Math.max(0, (shot.hcool || 0) - dt);
@@ -40,7 +42,7 @@ function moveBoomerang(state, shot, dt) {
 // os acertos, é atraído para a boca da saída e some lá.
 function homeBoomerang(state, shot, dt) {
   const portX = state.tower.x;
-  const portY = state.tower.y + PASSIVE_FX.bumeranguePortLength;
+  const portY = state.tower.y + BOOMERANG.portLength;
   const dx = portX - shot.x, dy = portY - shot.y;
   const distance = Math.hypot(dx, dy) || 1;
   const speed = Math.hypot(shot.vx, shot.vy) || 1;
@@ -63,6 +65,8 @@ function steerArrow(state, shot, dt) {
   shot.vy = Math.sin(angle) * speed;
 }
 
+// Sonic Wave: o raio da onda cresce (ou, na volta, encolhe) e todo alvo que o arco atravessa
+// toma o dano uma única vez por fase (hitIds / returnHitIds).
 function moveWave(state, shot, dt, shots) {
   const previousRadius = shot.radius;
   // Na volta a onda encolhe na mesma velocidade em que foi.
@@ -110,7 +114,7 @@ function moveWave(state, shot, dt, shots) {
   }
 }
 
-
+// Um projétil acertou um alvo: aplica o dano e o efeito especial da arma.
 function onHit(state, shot, enemy) {
   const weapon = getWeapon(state, shot.type);
   if (shot.type === 'bume') {
@@ -127,15 +131,36 @@ function onHit(state, shot, enemy) {
   if (shot.type === 'raio' && state.targets.includes(enemy)) applyFireBall(state, enemy, shot.dmg, weapon);
 }
 
+// Tiros que são só um efeito visual: o dano já foi aplicado quando nasceram.
+const VISUAL_ONLY_TYPES = new Set(['tesla', 'explosao']);
+
+// Move um projétil comum (flecha, GATLING GUN, canhão, Fire Ball, bumerangue).
+function moveProjectile(state, shot, dt) {
+  if (shot.type === 'bume') {
+    if (shot.hitsRemaining <= 0) homeBoomerang(state, shot, dt); // gastou os acertos: volta
+    else moveBoomerang(state, shot, dt);
+    return; // o bumerangue já se posiciona sozinho
+  }
+  if (shot.type === 'flecha') steerArrow(state, shot, dt);
+  shot.x += shot.vx * dt;
+  shot.y += shot.vy * dt;
+}
+
+// Alvo que o projétil está tocando agora. O bumerangue acerta qualquer alvo; os outros só o
+// alvo para o qual foram mirados.
+function findHitTarget(state, shot) {
+  return state.targets.find(candidate =>
+    (shot.type === 'bume' || candidate.id === shot.targetId) &&
+    Math.hypot(shot.x - candidate.x, shot.y - candidate.y) < candidate.r + shot.r);
+}
+
+const isOutsideArena = (state, shot) =>
+  shot.x < -20 || shot.x > state.width + 20 || shot.y < -20 || shot.y > state.height + 20;
+
 export function updateShots(state, dt) {
   const shots = state.shots;
   for (const shot of shots) {
-    if (shot.type === 'tesla') { // só um clarão visual; o dano já foi aplicado no disparo
-      shot.age += dt;
-      if (shot.age >= shot.duration) shot.dead = true;
-      continue;
-    }
-    if (shot.type === 'explosao') { // anel visual do Fire Ball
+    if (VISUAL_ONLY_TYPES.has(shot.type)) {
       shot.age += dt;
       if (shot.age >= shot.duration) shot.dead = true;
       continue;
@@ -143,29 +168,18 @@ export function updateShots(state, dt) {
     if (shot.type === 'onda') {
       moveWave(state, shot, dt, shots);
       if (state.gameOver) return;
-      if (state.shots !== shots) break;
+      if (state.shots !== shots) break; // a onda acabou e os projéteis foram descartados
       continue;
     }
-    if (shot.type === 'bume') {
-      if (shot.hitsRemaining <= 0) homeBoomerang(state, shot, dt); // volta para a saída
-      else moveBoomerang(state, shot, dt);
-    }
-    else if (shot.type === 'flecha') steerArrow(state, shot, dt);
 
-    if (shot.type !== 'bume') {
-      shot.x += shot.vx * dt;
-      shot.y += shot.vy * dt;
-    }
-
-    const enemy = state.targets.find(candidate =>
-      (shot.type === 'bume' || candidate.id === shot.targetId) &&
-      Math.hypot(shot.x - candidate.x, shot.y - candidate.y) < candidate.r + shot.r);
-    if (enemy && !(shot.hcool > 0)) {
+    moveProjectile(state, shot, dt);
+    const enemy = findHitTarget(state, shot);
+    if (enemy && !(shot.hcool > 0)) { // hcool: pausa entre dois acertos do bumerangue
       onHit(state, shot, enemy);
       if (state.gameOver) return;
       if (state.shots !== shots) break; // a onda acabou e os projéteis foram descartados
     }
-    if (shot.x < -20 || shot.x > state.width + 20 || shot.y < -20 || shot.y > state.height + 20) shot.dead = true;
+    if (isOutsideArena(state, shot)) shot.dead = true;
   }
   state.shots = state.shots.filter(shot => !shot.dead);
 }
