@@ -61,6 +61,10 @@ export function createState({ width, height }) {
 
     // ----- Armas e loja -----
     weapons: WEAPONS.map(createWeaponState),
+    weaponDamageTotals: WEAPONS.reduce((totals, weapon) => {
+      totals[weapon.id] = 0;
+      return totals;
+    }, {}),
     weaponSlots: Array.from({ length: WEAPON_SLOT_COUNT }, () => ({ weapon: null, level: 0 })),
     weaponRerolls: WEAPON_REROLLS, // trocas de arma que ainda restam nesta partida
 

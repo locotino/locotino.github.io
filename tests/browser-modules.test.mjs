@@ -175,6 +175,37 @@ test('a interface mostra a preparação e a contagem correta para o chefe', () =
   assert.match(elements.get('reward').textContent, /Chefe em 10 ondas/);
 });
 
+test('medidor mostra dano acumulado, proporção e arma líder', () => {
+  freshDom();
+  const game = createGame({ width: 960, height: 520 });
+  const ui = createGameUI(game, { showDetails: false });
+  game.state.weaponSlots[0].weapon = game.state.weapons.find(weapon => weapon.id === 'flecha');
+  game.state.weaponSlots[1].weapon = game.state.weapons.find(weapon => weapon.id === 'fogo');
+  game.state.weaponDamageTotals.flecha = 800;
+  game.state.weaponDamageTotals.fogo = 200;
+  game.state.weaponDamageTotals.tesla = 5000;
+  ui.refresh();
+
+  const rows = elements.get('damageChart').children;
+  assert.equal(rows.length, 2, 'só armas equipadas aparecem');
+  assert.equal(elements.get('damageTotal').textContent, '1.000');
+  assert.equal(elements.get('damageLeader').textContent, 'Flecha');
+  assert.equal(elements.get('damageLeaderValue').textContent, '800');
+  assert.equal(rows[0].children[1].children[0].style.width, '100%');
+  assert.equal(rows[1].children[1].children[0].style.width, '25%');
+
+  game.state.weaponSlots[0].weapon = null;
+  ui.refresh();
+  assert.equal(elements.get('damageChart').children.length, 1);
+  assert.equal(elements.get('damageLeader').textContent, 'GATLING GUN');
+  assert.equal(elements.get('damageTotal').textContent, '200');
+
+  game.state.weaponSlots[1].weapon = null;
+  ui.refresh();
+  assert.equal(elements.get('damageChart').children.length, 0);
+  assert.equal(elements.get('damageEmpty').hidden, false);
+});
+
 
 test('Arise informa o bônus summon e a penalidade ativa no cartão', () => {
   freshDom();

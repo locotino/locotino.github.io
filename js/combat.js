@@ -18,6 +18,7 @@ export function damageTarget(state, enemy, rawDamage, sourceWeapon, isPoison = f
   if (sourceWeapon) {
     sourceWeapon.damageTotal += dealt;
     sourceWeapon.damageLog.push({ time: state.gameTime, damage: dealt });
+    state.weaponDamageTotals[sourceWeapon.id] += dealt;
   }
   state.floats.push({
     x: enemy.x + (Math.random() * 24 - 12), y: enemy.y - enemy.r,

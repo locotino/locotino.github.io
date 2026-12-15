@@ -39,6 +39,7 @@
   </div>
 </aside>
 
+<div class="game-layout">
 <main>
   <header>
     <h1>STACK TOWER</h1>
@@ -66,6 +67,22 @@
   </div>
   <p class="hint">Compre um espaço para sortear uma arma. Para trocar, clique em “Trocar arma” à direita e depois na arma desejada. As armas de ataque atiram sozinhas e antecipam o movimento dos alvos; as passivas (Mineração, Núcleo, Ventilador e Arise) não atiram e dão suporte à torre e às outras armas. Ventilador acelera armas ativas e reduz o dano ativo e summon; Arise fortalece summons e reduz o dano ativo.</p>
 </main>
+<aside class="damage-panel" aria-labelledby="damagePanelTitle">
+  <h2 id="damagePanelTitle">Dano por arma</h2>
+  <p class="damage-panel-description">Acumulado nesta partida · armas equipadas</p>
+  <div class="damage-summary">
+    <span>Total causado</span>
+    <strong id="damageTotal">0</strong>
+  </div>
+  <div class="damage-leader">
+    <span>Maior dano</span>
+    <strong id="damageLeader">—</strong>
+    <span id="damageLeaderValue">0</span>
+  </div>
+  <div class="damage-chart" id="damageChart" role="list" aria-label="Dano total por arma"></div>
+  <p class="damage-empty" id="damageEmpty" hidden>Nenhuma arma de dano equipada.</p>
+</aside>
+</div>
 
 <script type="module" src="js/main.js"></script>
 

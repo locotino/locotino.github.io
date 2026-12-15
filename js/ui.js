@@ -154,6 +154,72 @@ function renderSlot(game, showDetails, view, slot, swapMode) {
   setText(view.hint, maxed ? 'Nível máximo' : `Melhorar · R$ ${slotUpgradeCost(slot.level)}`);
 }
 
+function createDamageMeter(chartElement, totalElement, leaderElement, leaderDamageElement, emptyElement) {
+  const rows = new Map();
+  let renderedIds = [];
+
+  const createRow = weapon => {
+    const row = document.createElement('div');
+    const label = document.createElement('div');
+    const name = document.createElement('span');
+    const value = document.createElement('span');
+    const track = document.createElement('div');
+    const fill = document.createElement('div');
+
+    row.className = 'damage-row';
+    row.setAttribute('role', 'listitem');
+    label.className = 'damage-row-label';
+    name.className = 'damage-weapon-name';
+    value.className = 'damage-value';
+    track.className = 'damage-track';
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-label', `Dano total de ${weapon.nome}`);
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '1');
+    track.setAttribute('aria-valuenow', '0');
+    fill.className = 'damage-fill';
+
+    setText(name, weapon.nome);
+    setText(value, '0');
+    label.append(name, value);
+    track.appendChild(fill);
+    row.append(label, track);
+    rows.set(weapon.id, { root: row, value, track, fill });
+    return rows.get(weapon.id);
+  };
+
+  return state => {
+    const weapons = state.weaponSlots
+      .map(slot => slot.weapon)
+      .filter(weapon => weapon && !weapon.passive);
+    const ids = weapons.map(weapon => weapon.id);
+    if (ids.length !== renderedIds.length || ids.some((id, index) => id !== renderedIds[index])) {
+      chartElement.replaceChildren(...weapons.map(weapon =>
+        (rows.get(weapon.id) || createRow(weapon)).root));
+      renderedIds = ids;
+    }
+
+    const entries = weapons.map(weapon => ({ weapon, damage: state.weaponDamageTotals[weapon.id] }));
+    const maxDamage = Math.max(0, ...entries.map(entry => entry.damage));
+    const totalDamage = entries.reduce((total, entry) => total + entry.damage, 0);
+    const leader = entries.reduce((best, entry) =>
+      !best || entry.damage > best.damage ? entry : best, null);
+
+    setText(totalElement, totalDamage.toLocaleString('pt-BR'));
+    setText(leaderElement, maxDamage > 0 ? leader.weapon.nome : '—');
+    setText(leaderDamageElement, maxDamage > 0 ? leader.damage.toLocaleString('pt-BR') : '0');
+    emptyElement.hidden = entries.length > 0;
+
+    for (const { weapon, damage } of entries) {
+      const row = rows.get(weapon.id);
+      setText(row.value, damage.toLocaleString('pt-BR'));
+      row.track.setAttribute('aria-valuemax', String(maxDamage || 1));
+      row.track.setAttribute('aria-valuenow', String(damage));
+      row.fill.style.width = `${maxDamage > 0 ? Number((damage / maxDamage * 100).toFixed(1)) : 0}%`;
+    }
+  };
+}
+
 // ============================================================
 // Interface completa
 // ============================================================
@@ -165,7 +231,12 @@ export function createGameUI(game, { showDetails = false } = {}) {
   const levelElement = $('towerLevel'), towerDamageElement = $('towerDamage'), xpTextElement = $('xpText');
   const xpBar = $('xpBar'), xpFill = $('xpFill');
   const goldElement = $('gold'), rewardElement = $('reward'), statElement = $('stat'), weaponsElement = $('weapons');
+  const damageChart = $('damageChart'), damageTotal = $('damageTotal');
+  const damageLeader = $('damageLeader'), damageLeaderValue = $('damageLeaderValue');
+  const damageEmpty = $('damageEmpty');
   const weaponShop = $('weaponShop'), swapButton = $('weaponSwapButton'), swapStatus = $('weaponSwapStatus');
+  const renderDamageMeter = createDamageMeter(
+    damageChart, damageTotal, damageLeader, damageLeaderValue, damageEmpty);
   let lastDpsUpdate = -Infinity;
   let swapMode = false;
 
@@ -253,6 +324,7 @@ export function createGameUI(game, { showDetails = false } = {}) {
   // Redesenho completo, chamado quando algo importante muda (state.dirty).
   function refresh() {
     renderHud();
+    renderDamageMeter(game.state);
     renderSwapControl(game.state);
     game.state.weaponSlots.forEach((slot, index) =>
       renderSlot(game, showDetails, slotViews[index], slot, swapMode));
@@ -265,6 +337,7 @@ export function createGameUI(game, { showDetails = false } = {}) {
     renderHud();
     if (Math.abs(state.gameTime - lastDpsUpdate) < DPS_REFRESH_SECONDS) return;
     lastDpsUpdate = state.gameTime;
+    renderDamageMeter(state);
     state.weaponSlots.forEach((slot, index) => {
       if (!slot.weapon) return;
       // Passivas não causam dano: DPS zero só confundiria. Para o jogador, o cartão da passiva

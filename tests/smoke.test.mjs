@@ -444,6 +444,23 @@ test('cada alvo morto pede o som de morte (a simulação só enfileira)', () => 
   assert.equal(state.sounds.filter(id => id === 'morteAlvo').length, outro ? 2 : 1);
 });
 
+test('dano total por arma continua acumulado após trocar a arma e reinicia com a partida', () => {
+  const game = newGame();
+  const { state } = game;
+  const arrow = state.weapons.find(weapon => weapon.id === 'flecha');
+  const enemy = state.targets[0];
+  enemy.hp = enemy.maxHp = 1000;
+  damageTarget(state, enemy, 37, arrow);
+
+  assert.equal(state.weaponDamageTotals.flecha, 37);
+  assignWeaponToSlot(state, state.weaponSlots[0], arrow);
+  assert.equal(rerollWeaponSlot(state, 0), true);
+  assert.equal(state.weaponDamageTotals.flecha, 37);
+
+  game.reset();
+  assert.equal(game.state.weaponDamageTotals.flecha, 0);
+});
+
 test('disparos de armas ativas enfileiram o efeito sonoro correspondente', () => {
   const { state } = newGame();
   equipFree(state, 'flecha');
