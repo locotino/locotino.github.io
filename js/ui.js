@@ -57,6 +57,17 @@ const formatWaveTime = seconds => {
   return `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
 };
 
+// Tempo total de jogo, no formato 1:23:45 (as horas só aparecem depois de 60 minutos).
+export const formatGameTime = seconds => {
+  const total = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(s).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+};
+
 // Só mexe no DOM se o texto mudou (evita trabalho à toa 60 vezes por segundo).
 const setText = (element, text) => { if (element.textContent !== text) element.textContent = text; };
 
@@ -158,7 +169,8 @@ function renderSlot(game, showDetails, view, slot, swapMode) {
   setText(view.hint, maxed ? 'Nível máximo' : `Melhorar · R$ ${slotUpgradeCost(slot.level)}`);
 }
 
-function createDamageMeter(chartElement, totalElement, leaderElement, leaderDamageElement, emptyElement) {
+function createDamageMeter(chartElement, totalElement, leaderElement, leaderDamageElement, emptyElement,
+                           gameTimeElement) {
   const rows = new Map();
   let renderedIds = [];
 
@@ -210,6 +222,7 @@ function createDamageMeter(chartElement, totalElement, leaderElement, leaderDama
       !best || entry.damage > best.damage ? entry : best, null);
 
     setText(totalElement, totalDamage.toLocaleString('pt-BR'));
+    setText(gameTimeElement, formatGameTime(state.gameTime));
     setText(leaderElement, maxDamage > 0 ? leader.weapon.nome : '—');
     setText(leaderDamageElement, maxDamage > 0 ? leader.damage.toLocaleString('pt-BR') : '0');
     emptyElement.hidden = entries.length > 0;
@@ -238,9 +251,10 @@ export function createGameUI(game, { showDetails = false } = {}) {
   const damageChart = $('damageChart'), damageTotal = $('damageTotal');
   const damageLeader = $('damageLeader'), damageLeaderValue = $('damageLeaderValue');
   const damageEmpty = $('damageEmpty');
+  const gameTimeValue = $('gameTimeValue');
   const weaponShop = $('weaponShop'), swapButton = $('weaponSwapButton'), swapStatus = $('weaponSwapStatus');
   const renderDamageMeter = createDamageMeter(
-    damageChart, damageTotal, damageLeader, damageLeaderValue, damageEmpty);
+    damageChart, damageTotal, damageLeader, damageLeaderValue, damageEmpty, gameTimeValue);
   let lastDpsUpdate = -Infinity;
   let swapMode = false;
 
