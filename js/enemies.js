@@ -17,6 +17,13 @@ export const liveSlotsOf = enemy => enemy.boss ? BOSS.liveTargetsSlots : 1;
 export const liveSlotsUsed = targets =>
   targets.reduce((total, enemy) => total + liveSlotsOf(enemy), 0);
 
+// Raio da órbita dos alvos em volta da torre. No canvas grande vale ENEMY.orbitRadius;
+// num canvas menor (celular em retrato) encolhe junto para os alvos não saírem da tela.
+export const orbitRadiusFor = state => {
+  const menor = Math.min(state.width, state.height);
+  return Math.max(ENEMY.orbitRadiusMin, Math.min(ENEMY.orbitRadius, menor * ENEMY.orbitRadiusScreenShare));
+};
+
 // Cria UM alvo no ponto de partida (ENEMY.spawnAngle). Se os espaços ocupados passarem de
 // MAX_LIVE_TARGETS, a partida acaba.
 function spawnEnemy(state, hp, boss = false, wave = state.stats.wave) {
@@ -24,16 +31,17 @@ function spawnEnemy(state, hp, boss = false, wave = state.stats.wave) {
   const id = state.nextEnemyId++;
   const theta = ENEMY.spawnAngle;
   const radius = boss ? ENEMY.radius * BOSS.radiusScale : ENEMY.radius;
+  const orbitRadius = orbitRadiusFor(state);
   const omega = (ENEMY.baseOmega + ((id + 1) % ENEMY.omegaVariants) * ENEMY.omegaStep) *
     (boss ? BOSS.omegaScale : 1);
   targets.push({
     id,
-    x: tower.x + Math.cos(theta) * ENEMY.orbitRadius,
-    y: tower.y + Math.sin(theta) * ENEMY.orbitRadius,
+    x: tower.x + Math.cos(theta) * orbitRadius,
+    y: tower.y + Math.sin(theta) * orbitRadius,
     theta,
     omega,
     movementOmega: omega,
-    R: ENEMY.orbitRadius,
+    R: orbitRadius,
     r: radius,
     maxHp: hp,
     hp,

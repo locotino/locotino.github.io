@@ -1,6 +1,8 @@
 /* ============================================================
    STACK TOWER — estilos
    Seções: variáveis/tema · base · HUD e loja · menu lateral · responsivo
+   Os @media do fim estão em ordem DECRESCENTE de largura: como a última
+   regra que casa vence, telas estreitas precisam vir depois das largas.
    ============================================================ */
 
 /* ---------- Variáveis e tema ---------- */
@@ -8,6 +10,7 @@
   --bg:#e9efe4; --panel:#fbfcf8; --ink:#27322c; --muted:#66746b; --line:#c9d4c3;
   --ground:#d5e0cd; --stone:#58656d; --stone2:#3f4a51; --target:#d1495b; --shot:#e8912d; --ok:#2f7d5b;
   --magic:#8a63e6; --fire:#e8321f; --wave:#2f7de6; --crossbow:#2f7d5b; --crossbow-light:#4fbf86; --gold:#f2c230;
+  --sidebar-width:190px;
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
@@ -27,14 +30,14 @@
 }
 
 /* ---------- Base ---------- */
-html,body{margin:0}
+html,body{margin:0;overflow-x:hidden}
 body{background:var(--bg);color:var(--ink);font:16px/1.4 "Trebuchet MS","Segoe UI",system-ui,sans-serif;min-height:100%}
 /* A largura do main acomoda o canvas e os 8 espaços de arma em UMA linha embaixo dele. */
 main{max-width:1000px;margin:0 auto;padding:16px}
 .game-layout{
   box-sizing:border-box;
   min-height:100vh;
-  margin-left:190px;
+  margin-left:var(--sidebar-width);
   padding:16px;
   display:grid;
   grid-template-columns:minmax(0,1000px) minmax(210px,230px);
@@ -47,6 +50,14 @@ main{max-width:1000px;margin:0 auto;padding:16px}
   box-sizing:border-box;position:sticky;top:16px;min-width:0;max-height:calc(100vh - 32px);overflow-y:auto;
   padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);
 }
+/* O painel é um <details>: o resumo fica visível e o resto abre/fecha (no celular começa fechado). */
+.damage-panel > summary{
+  list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:10px;cursor:pointer;
+}
+.damage-panel > summary::-webkit-details-marker{display:none}
+.damage-panel > summary:focus-visible{outline:3px solid var(--ok);outline-offset:4px;border-radius:6px}
+.damage-panel-toggle-hint{color:var(--muted);font-size:.76rem}
+.damage-panel[open] .damage-panel-toggle-hint{display:none}
 .damage-panel h2{font:700 1.1rem Georgia,"Times New Roman",serif;margin:0}
 .damage-panel-description{margin:4px 0 12px;color:var(--muted);font-size:.82rem}
 .damage-summary,.damage-leader{display:flex;flex-direction:column;gap:2px;padding:9px 10px;border-radius:8px;background:var(--ground)}
@@ -164,15 +175,19 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
   position:fixed;
   left:0;
   top:0;
-  width:190px;
+  width:var(--sidebar-width);
   height:100vh;
   padding:20px 12px;
   background:var(--panel);
   border-right:1px solid var(--line);
   z-index:10;
+  overflow-y:auto;
 }
 .sidebar h2{font:700 1.1rem Georgia,serif;margin:0 0 20px}
 .sidebar button{width:100%;margin-bottom:10px;text-align:center}
+/* Só aparece no celular (regra do @media no fim). */
+.menu-toggle{display:none}
+.menu-toggle[hidden]{display:none}
 
 .dev-panel{
   display:grid;
@@ -188,23 +203,83 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 .dev-panel button{margin:0;text-align:center}
 .dev-panel p{margin:0;color:var(--muted)}
 
-/* ---------- Responsivo: o conteúdo desloca para não ficar sob o menu ---------- */
-/* Sem espaço para 8 colunas legíveis: cai para 4 e depois 2 por linha. */
-@media (max-width:1100px){
-  .weapons{grid-template-columns:repeat(4,minmax(0,1fr))}
-}
-@media (max-width:600px){
-  .weapons{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
+/* ============================================================
+   Responsivo — ordem DECRESCENTE de largura (a última que casa vence)
+   ============================================================ */
+
+/* ---- 1399px: sem espaço para 8 colunas legíveis ---- */
 @media (max-width:1399px){
   .weapons{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* ---- 1199px: o painel de dano desce para baixo do jogo ---- */
 @media (max-width:1199px){
   .game-layout{grid-template-columns:minmax(0,1fr);justify-content:stretch}
   .game-layout main,.damage-panel{width:100%;max-width:1000px;margin:0 auto}
   .damage-panel{position:static;max-height:none}
 }
+
+/* ---- 1100px: 4 colunas continuam boas; nada a mudar aqui ---- */
+
+/* ---- 900px: o menu deixa de ser coluna fixa e vira barra no topo ---- */
+@media (max-width:900px){
+  :root{--sidebar-width:0px}
+  .sidebar{
+    position:sticky;top:0;left:auto;width:100%;height:auto;
+    display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+    padding:8px 12px;border-right:0;border-bottom:1px solid var(--line);
+    overflow:visible;
+  }
+  /* sticky + 100% somava a barra de rolagem e estourava ~9px: fixa pelo topo e laterais. */
+  .sidebar{left:0;right:0;width:auto}
+  .sidebar h2{margin:0;flex:1 1 auto;font-size:1rem}
+  .menu-toggle{display:block;flex:none;margin:0;padding:8px 14px;min-height:44px;text-align:center}
+  .menu-items{
+    flex-basis:100%;display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px;
+  }
+  .sidebar.menu-open .menu-items{display:grid}
+  .menu-items button{margin:0;min-height:44px}
+  .dev-panel{grid-column:1/-1}
+  .game-layout{margin-left:0;padding:12px;grid-template-columns:minmax(0,1fr)}
+  .game-layout main{min-width:0}
+  .weapon-shop{grid-template-columns:minmax(0,1fr)}
+  .weapon-swap-control{flex-direction:row;align-items:center}
+  .weapon-swap-button{flex:1}
+  .weapon-swap-status{flex:1;text-align:left}
+}
+
+/* ---- 600px: celular ---- */
 @media (max-width:600px){
-  .sidebar{width:125px;padding:12px 8px}
-  .game-layout{margin-left:125px;padding:12px}
+  main{padding:12px}
+  .game-layout{padding:10px}
+  .weapons{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  /* O canvas nunca passa da largura da tela, qualquer que seja o tamanho lógico dele. */
+  canvas{max-width:100%}
+  /* Alvo de toque confortável (44px) e leitura sem apertar os olhos. */
+  .weapon{min-height:44px;padding:10px}
+  .weapon b,.weapon b{font-size:.9rem}
+  .weapon span,.weapon .weapon-damage,.weapon .slot-hint{font-size:.82rem}
+  header{gap:6px;margin-bottom:8px}
+  .stat{white-space:normal;overflow-wrap:anywhere}
+  h1{font-size:1.15rem}
+  .gold{font-size:1.05rem}
+  .stat{font-size:.82rem}
+  .tower-level-info{font-size:.85rem;gap:8px}
+  .damage-panel{padding:12px}
+  .damage-panel h2{font-size:1rem}
+  /* No celular o painel começa fechado: só o resumo ocupa a tela. */
+  .damage-panel:not([open]) .damage-panel-toggle-hint{display:inline}
+  .damage-chart{gap:7px}
+  .damage-row-label{font-size:.76rem}
+  .menu-items{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .menu-items button{padding:8px 10px}
+  .menu-items button span{font-size:.78rem}
+  /* Respiro para a barra do navegador do celular. */
+  body{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+}
+
+/* ---- 420px: telas bem estreitas, uma arma por linha ---- */
+@media (max-width:420px){
+  .weapons{grid-template-columns:minmax(0,1fr)}
+  .menu-items{grid-template-columns:minmax(0,1fr)}
 }

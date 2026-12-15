@@ -211,6 +211,8 @@ export const MAX_LIVE_TARGETS = 40;
 // Vida = baseHp + hpGrowthAmount × ((onda - 1) / 100)^4.
 export const ENEMY = Object.freeze({
   orbitRadius: 205,             // distância à torre (acompanha o canvas maior em index.html)
+  orbitRadiusMin: 120,          // piso do raio em canvas pequeno (celular em retrato)
+  orbitRadiusScreenShare: 0.39, // fração do menor lado do canvas usada pela órbita
   spawnAngle: -Math.PI / 2,     // todos surgem inicialmente na mesma posição
   radius: 20,
   baseHp: 200,                  // vida na onda 1

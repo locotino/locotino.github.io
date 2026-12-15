@@ -13,9 +13,15 @@
 
 <body>
 
-<aside class="sidebar">
+<aside class="sidebar" id="sidebar">
   <h2>STACK TOWER</h2>
 
+  <!-- No celular o menu vira uma barra no topo; este botão abre e fecha a lista. -->
+  <button id="menuToggle" class="menu-toggle" type="button" aria-controls="menuItems" aria-expanded="false" hidden>
+    <b>Menu</b>
+  </button>
+
+  <div class="menu-items" id="menuItems">
   <button id="newGame" type="button">
     <b>Novo jogo</b>
     <span>Reiniciar a partida</span>
@@ -40,6 +46,7 @@
     <button id="devLevelUp" type="button">Torre +1 nível</button>
     <button id="devAddTargetHealth" type="button">Vida dos alvos +100</button>
     <p id="devStatus" role="status" aria-live="polite"></p>
+  </div>
   </div>
 </aside>
 
@@ -71,8 +78,12 @@
   </div>
   <p class="hint">Compre um espaço para sortear uma arma. Para trocar, clique em “Trocar arma” à direita e depois na arma desejada. As armas de ataque atiram sozinhas e antecipam o movimento dos alvos; as passivas (Mineração, Núcleo, Ventilador e Arise) não atiram e dão suporte à torre e às outras armas. Ventilador acelera armas ativas e reduz o dano ativo e summon; Arise fortalece summons e reduz o dano ativo.</p>
 </main>
-<aside class="damage-panel" aria-labelledby="damagePanelTitle">
-  <h2 id="damagePanelTitle">Dano por arma</h2>
+  <details class="damage-panel" id="damagePanel" open>
+  <summary class="damage-panel-summary">
+    <h2 id="damagePanelTitle">Dano por arma</h2>
+    <span class="damage-panel-toggle-hint">toque para abrir</span>
+  </summary>
+  <div class="damage-panel-body">
   <p class="damage-panel-description">Acumulado nesta partida · armas equipadas</p>
   <div class="damage-summary">
     <span>Total causado</span>
@@ -85,7 +96,8 @@
   </div>
   <div class="damage-chart" id="damageChart" role="list" aria-label="Dano total por arma"></div>
   <p class="damage-empty" id="damageEmpty" hidden>Nenhuma arma de dano equipada.</p>
-</aside>
+  </div>
+</details>
 </div>
 
 <script type="module" src="js/main.js"></script>
