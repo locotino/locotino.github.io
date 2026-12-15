@@ -8,7 +8,7 @@ import { drawGroundGlow, drawBreeze } from './render/ambient.js';
 import { drawTower } from './render/tower.js';
 import { drawEnemies } from './render/enemies.js';
 import { drawShots, drawSummons } from './render/shots.js';
-import { drawCannonMarks, drawFloats, drawPreparationMessage, drawGameOver } from './render/overlay.js';
+import { drawCannonMarks, drawFloats, drawPreparationMessage, drawPauseMessage, drawGameOver } from './render/overlay.js';
 
 function loadImage(path) {
   const image = new Image();
@@ -25,7 +25,7 @@ export function createRenderer(canvas) {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { palette = readPalette(); });
 
   // Ordem de desenho: de baixo para cima.
-  function draw(state) {
+  function draw(state, paused = false) {
     const { width, height } = state;
     ctx.clearRect(0, 0, width, height);
     if (floorImage.complete && floorImage.naturalWidth > 0) {
@@ -45,6 +45,7 @@ export function createRenderer(canvas) {
     drawFloats(ctx, palette, state.floats);
     if (!state.gameOver) drawBreeze(ctx, palette, state); // Ventilador: brisa por cima, bem fraca
     if (state.gameOver) drawGameOver(ctx, width, height, state.gameWon);
+    else if (paused) drawPauseMessage(ctx, width, height);
     else if (state.stats.wave === 0) drawPreparationMessage(ctx, width, height);
     ctx.globalAlpha = 1;
   }

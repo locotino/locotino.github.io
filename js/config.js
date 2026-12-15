@@ -83,7 +83,7 @@ export const WAVE_CLEAR_REWARD = 200;
 // e os campos de tiro simplesmente não existem.
 export const WEAPONS = [
   // ---------- Armas de ataque ----------
-  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 800,   damagePerLevel: 0.2, rate: 0.8,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
+  { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 100,   damagePerLevel: 0.2, rate: 0.8,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
   { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 32.5, damagePerLevel: 0.115, rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
   { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 200,  damagePerLevel: 0.500, rate: 0.3,  ratePerLevel: 0.03, speed: 600,  r: 10, len: 36, w: 20 },
   { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 150,  damagePerLevel: 0.3, rate: 0.8,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
@@ -132,7 +132,7 @@ export const FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL = 0.01;
 
 // ---------- Flecha: veneno ----------
 // % da vida máxima do alvo aplicado como veneno a cada acerto (acumula).
-export const ARROW_POISON_BASE_MAX_HP_PERCENT = 0.01;
+export const ARROW_POISON_BASE_MAX_HP_PERCENT = 0.008;
 export const ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL = 0.007; // ponto percentual por melhoria
 export const ARROW_POISON_DURATION_SECONDS = 1;            // duração no nível 0
 export const ARROW_POISON_LEVEL_7_DURATION_SECONDS = 3;
@@ -243,7 +243,7 @@ export const BOSS = Object.freeze({
 export const WEAPON_SLOT_UPGRADE_COSTS = [100, 200, 500, 1100, 2100, 3600, 5700, 8500];
 export const WEAPON_SLOT_UPGRADE_MAX_LEVEL = 8;
 // O jogador tem WEAPON_REROLLS trocas grátis por partida: roda de novo uma arma que não gostou.
-// A nova pode ser a mesma (o sorteio é entre TODAS as armas, inclusive a que está saindo).
+// A substituta é sorteada entre armas ainda não equipadas; a atual volta à pool após a troca.
 export const WEAPON_REROLLS = 3;
 
 

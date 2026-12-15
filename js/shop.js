@@ -51,17 +51,13 @@ export function buyWeaponSlot(state, index) {
 }
 
 // Troca a arma do espaço por outra, gastando uma das WEAPON_REROLLS da partida (sem custo em
-// dinheiro). O sorteio é entre TODAS as armas ainda não equipadas — inclusive a que está
-// saindo, então pode cair a mesma arma de novo (e aí ela volta no nível 0).
+// dinheiro). A arma atual só volta à pool depois que a substituta é sorteada.
 export function rerollWeaponSlot(state, index) {
   const slot = state.weaponSlots[index];
   if (!slot || !slot.weapon || state.weaponRerolls <= 0) return false;
+  const weapon = pickRandomWeapon(state);
+  if (!weapon) return false;
   clearWeaponFromSlot(state, slot);
-  const weapon = pickRandomWeapon(state); // a arma que saiu já voltou ao sorteio: sempre há uma
-  if (!weapon) {
-    state.dirty = true;
-    return false;
-  }
   state.weaponRerolls--;
   assignWeaponToSlot(state, slot, weapon);
   return true;

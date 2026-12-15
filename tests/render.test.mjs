@@ -133,3 +133,18 @@ test('aviso de preparação aparece centralizado apenas na rodada 0', () => {
   assert.equal(fillTextCalls.some(([text]) => text === 'Compre suas armas,'), false);
   assert.equal(fillTextCalls.some(([text]) => text === 'inimigos a caminho'), false);
 });
+
+test('aviso de pausa substitui a mensagem de preparação', () => {
+  const game = createGame(SIZE);
+  const renderer = createRenderer(canvas);
+  fillTextCalls.length = 0;
+  renderer.draw(game.state, true);
+
+  assert.ok(fillTextCalls.some(([text]) => text === 'JOGO PAUSADO'));
+  assert.equal(fillTextCalls.some(([text]) => text === 'Compre suas armas,'), false);
+
+  fillTextCalls.length = 0;
+  renderer.draw(game.state);
+  assert.equal(fillTextCalls.some(([text]) => text === 'JOGO PAUSADO'), false);
+  assert.ok(fillTextCalls.some(([text]) => text === 'Compre suas armas,'));
+});

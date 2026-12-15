@@ -92,7 +92,7 @@ export function processArrowPoison(state, dt) {
 // O tiro que acerta o alvo já causou o dano principal (projectiles.js). Aqui ficam as duas
 // coisas que o Fire Ball deixa para trás:
 //   1) a explosão, que atinge quem está perto do alvo;
-//   2) a marca de fogo no alvo, que queima por segundo enquanto durar.
+//   2) a marca de fogo nos alvos atingidos, que queima por segundo enquanto durar.
 // O fogo NÃO acumula: aplicar de novo só reinicia o tempo (e atualiza a força do queimado).
 
 // Dano do fogo por segundo, relativo ao dano do tiro (ver FIREBALL no config).
@@ -100,8 +100,14 @@ export function fireBurnDamage(weapon, shotDamage) {
   return shotDamage * (FIREBALL.burnPercent + weapon.slotLevel * FIREBALL.burnPercentPerLevel);
 }
 
-// Marca o alvo (ou renova a marca) e explode nos vizinhos. Devolve quantos vizinhos foram
-// atingidos pela explosão, o que também é útil nos testes.
+function markFireBurn(enemy, shotDamage, weapon) {
+  enemy.burnTimeRemaining = FIREBALL.burnSeconds;
+  enemy.burnTickRemaining = FIREBALL.burnTickSeconds;
+  enemy.burnPerSecond = fireBurnDamage(weapon, shotDamage);
+}
+
+// Marca os alvos atingidos (ou renova a marca) e explode nos vizinhos. Devolve quantos vizinhos
+// foram atingidos pela explosão, o que também é útil nos testes.
 export function applyFireBall(state, enemy, shotDamage, weapon) {
   // 1) explosão: todo mundo encostado no alvo toma uma fração do tiro
   const splash = shotDamage * FIREBALL.splashPercent;
@@ -116,15 +122,14 @@ export function applyFireBall(state, enemy, shotDamage, weapon) {
       exploded = true;
     }
     damageTarget(state, other, splash, weapon);
+    if (state.targets.includes(other)) markFireBurn(other, shotDamage, weapon);
     hit++;
     if (state.gameOver) return hit;
   }
 
-  // 2) fogo: marca o alvo que foi atingido (renova o tempo se já estava queimando)
+  // 2) fogo: marca o alvo principal (renova o tempo se já estava queimando)
   if (!state.targets.includes(enemy)) return hit;
-  enemy.burnTimeRemaining = FIREBALL.burnSeconds;
-  enemy.burnTickRemaining = FIREBALL.burnTickSeconds;
-  enemy.burnPerSecond = fireBurnDamage(weapon, shotDamage);
+  markFireBurn(enemy, shotDamage, weapon);
   return hit;
 }
 

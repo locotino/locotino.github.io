@@ -18,6 +18,23 @@ const ui = createGameUI(game, { showDetails: isDevMode() });
 const renderer = createRenderer(canvas);
 const devTools = setupDevTools(game);
 const audio = createAudio();
+let paused = false;
+
+const pauseButton = document.getElementById('pauseToggle');
+const pauseLabel = document.getElementById('pauseLabel');
+const pauseHint = document.getElementById('pauseHint');
+function refreshPauseButton() {
+  pauseButton.setAttribute('aria-pressed', String(paused));
+  pauseLabel.textContent = paused ? 'Continuar jogo' : 'Pausar jogo';
+  pauseHint.textContent = paused ? 'Clique para retomar a partida' : 'Clique para pausar a partida';
+  pauseButton.disabled = game.state.gameOver;
+}
+pauseButton.addEventListener('click', () => {
+  if (game.state.gameOver) return;
+  paused = !paused;
+  refreshPauseButton();
+});
+refreshPauseButton();
 
 // ---------- Som ----------
 // O navegador só libera som depois de um gesto do jogador.
@@ -42,6 +59,8 @@ refreshSoundButton();
 document.getElementById('newGame').addEventListener('click', () => {
   if (!window.confirm('Começar um novo jogo? O progresso atual da partida será perdido.')) return;
   game.reset();
+  paused = false;
+  refreshPauseButton();
 });
 
 // ---------- Laço da simulação ----------
@@ -50,7 +69,7 @@ document.getElementById('newGame').addEventListener('click', () => {
 // (ver js/clock.js).
 const clock = createSimulationClock({ ...SIMULATION, startMs: performance.now() });
 function updateSimulation() {
-  clock.tick(performance.now(), step => game.update(step), () => game.state.gameOver);
+  clock.tick(performance.now(), step => game.update(step), () => paused || game.state.gameOver);
 }
 
 setInterval(updateSimulation, SIMULATION.stepSeconds * 1000);
@@ -64,10 +83,11 @@ function frame() {
   if (game.state.dirty) { // só redesenha a interface quando algo importante mudou
     ui.refresh();
     if (devTools) devTools.refresh();
+    refreshPauseButton();
     game.state.dirty = false;
   }
   ui.tick();
-  renderer.draw(game.state);
+  renderer.draw(game.state, paused);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

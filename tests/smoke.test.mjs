@@ -479,7 +479,7 @@ test('novo jogo começa com a fila de sons vazia', () => {
   assert.deepEqual(game.state.sounds, []);
 });
 
-test('trocas de arma: 3 por partida, sem custo, e a nova pode ser a mesma', () => {
+test('trocas de arma: 3 por partida, sem custo e sem repetir a arma substituída', () => {
   const game = newGame();
   const { state } = game;
   assert.equal(state.weaponRerolls, WEAPON_REROLLS, 'a partida começa com as trocas cheias');
@@ -495,22 +495,39 @@ test('trocas de arma: 3 por partida, sem custo, e a nova pode ser a mesma', () =
   assert.equal(state.stats.gold, gold, 'trocar não custa dinheiro');
   assert.ok(state.weaponSlots[0].weapon, 'o espaço não pode ficar vazio');
   assert.equal(state.weaponSlots[0].weapon.on, true);
+  assert.notEqual(state.weaponSlots[0].weapon, weapon, 'a arma que está saindo não entra no sorteio');
+  assert.equal(weapon.on, false, 'a arma substituída volta para a pool após a troca');
   assert.equal(state.weapons.filter(w => w.on).length, 1, 'só uma arma equipada');
 
   // a arma que saiu volta ao sorteio, no nível 0
   const voltou = state.weapons.filter(w => !w.on).map(w => w.id);
   assert.ok(voltou.length >= 1);
 
-  // a mesma arma pode cair de novo: força o sorteio devolvendo só ela
+  // deixa apenas uma substituta disponível: a arma atual continua fora da pool durante o sorteio
   state.weaponSlots[0].weapon.slotLevel = 5;
   state.weaponSlots[0].level = 5;
-  const antes = state.weaponSlots[0].weapon.id;
-  // marca todas as outras como "já equipadas" para sobrar só ela no sorteio
-  state.weapons.filter(w => w.id !== antes).forEach(w => { w.on = true; });
+  const antes = state.weaponSlots[0].weapon;
+  const substituta = state.weapons.find(w => w !== antes);
+  state.weapons.forEach(w => { w.on = true; });
+  substituta.on = false;
   assert.equal(rerollWeaponSlot(state, 0), true);
-  assert.equal(state.weaponSlots[0].weapon.id, antes, 'sorteio com só uma opção devolve a mesma arma');
+  assert.equal(state.weaponSlots[0].weapon, substituta, 'a substituta disponível é sorteada');
+  assert.equal(antes.on, false, 'a arma substituída retorna à pool depois');
   assert.equal(state.weaponSlots[0].level, 0, 'a arma que volta recomeça no nível 0');
   assert.equal(state.weaponRerolls, WEAPON_REROLLS - 2);
+});
+
+test('troca sem substituta disponível não altera o espaço nem gasta uma tentativa', () => {
+  const { state } = newGame();
+  const weapon = state.weapons[0];
+  assignWeaponToSlot(state, state.weaponSlots[0], weapon);
+  state.weapons.forEach(item => { item.on = true; });
+  const rerollsBefore = state.weaponRerolls;
+
+  assert.equal(rerollWeaponSlot(state, 0), false);
+  assert.equal(state.weaponSlots[0].weapon, weapon);
+  assert.equal(weapon.on, true);
+  assert.equal(state.weaponRerolls, rerollsBefore);
 });
 
 test('trocas acabam e nada acontece sem arma no espaço', () => {
@@ -615,7 +632,7 @@ test('Tesla: o primeiro salto sai da ponta do para-raios, no topo da torre', () 
   assert.ok(choque.segments[0].fromY < state.tower.y, 'a ponta fica acima do centro da torre');
 });
 
-test('Fire Ball: a explosão atinge os vizinhos e não o alvo principal', () => {
+test('Fire Ball: a explosão atinge e queima os vizinhos, não o alvo principal', () => {
   const game = newGame();
   const { state } = game;
   run(game, 2);
@@ -633,7 +650,18 @@ test('Fire Ball: a explosão atinge os vizinhos e não o alvo principal', () => 
   assert.equal(vizinho.hp, hpVizinho - 50, 'o vizinho leva 50% do dano do tiro');
   assert.equal(longe.hp, hpLonge, 'quem está longe não é atingido');
   assert.equal(alvo.hp, hpAlvo, 'o alvo principal não leva a explosão (ele levou o tiro)');
+  assert.equal(vizinho.burnTimeRemaining, FIREBALL.burnSeconds, 'o vizinho atingido também pega fogo');
+  assert.equal(vizinho.burnPerSecond, fireBurnDamage(weapon, 100));
+  assert.equal(longe.burnTimeRemaining, 0, 'quem está longe não pega fogo');
   assert.ok(state.shots.some(shot => shot.type === 'explosao'), 'o anel da explosão é criado');
+
+  const hpAntesDoFogo = vizinho.hp;
+  processFireBurn(state, FIREBALL.burnTickSeconds);
+  assert.equal(
+    hpAntesDoFogo - vizinho.hp,
+    Math.round(vizinho.burnPerSecond * FIREBALL.burnTickSeconds),
+    'o dano periódico também é aplicado ao vizinho'
+  );
 });
 
 test('Fire Ball: marca o alvo e queima por segundo, sem acumular', () => {
