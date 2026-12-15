@@ -10,11 +10,29 @@ globalThis.window = { matchMedia: () => ({ addEventListener() {} }) };
 
 const calls = new Set();
 const fillTextCalls = [];
+const drawImageCalls = [];
+const loadedImages = [];
+globalThis.Image = class {
+  constructor() {
+    this.complete = false;
+    this.naturalWidth = 0;
+    this.naturalHeight = 0;
+    loadedImages.push(this);
+  }
+  set src(value) {
+    this._src = String(value);
+    this.naturalWidth = this._src.endsWith('goblin.png') ? 64 : 800;
+    this.naturalHeight = this._src.endsWith('goblin.png') ? 64 : 450;
+    this.complete = true;
+  }
+  get src() { return this._src; }
+};
 const gradient = { addColorStop() {} };
 const ctx = new Proxy({}, {
   get: (_, name) => (...args) => {
     calls.add(name);
     if (name === 'fillText') fillTextCalls.push(args);
+    if (name === 'drawImage') drawImageCalls.push(args);
     return gradient;
   },
   set: () => true
@@ -31,6 +49,23 @@ const { WEAPONS, WEAPON_SLOT_COUNT, WEAPON_SLOT_UPGRADE_MAX_LEVEL } = await impo
 const SIZE = { width: 960, height: 520 };
 
 const PASSIVE_IDS = WEAPONS.filter(w => w.passive).map(w => w.id);
+
+test('desenha o cenário padrão e usa o goblin como arte dos alvos', () => {
+  const game = createGame(SIZE);
+  game.state.targets.push({
+    x: 300, y: 200, r: 20, hp: 100, maxHp: 100, boss: false, flash: 0,
+    slowedByTruck: false, poisonTimeRemaining: 0, burnTimeRemaining: 0
+  });
+  const renderer = createRenderer(canvas);
+  drawImageCalls.length = 0;
+  renderer.draw(game.state);
+
+  assert.ok(loadedImages.some(image => image.src.endsWith('/assets/cenario.png')));
+  assert.ok(loadedImages.some(image => image.src.endsWith('/assets/goblin.png')));
+  assert.equal(drawImageCalls.length, 2);
+  assert.deepEqual(drawImageCalls[0].slice(1), [0, -10, 960, 540]);
+  assert.deepEqual(drawImageCalls[1].slice(1), [278, 178, 44, 44]);
+});
 
 // Monta uma partida com as armas pedidas no nível máximo e desenha ~1 minuto dela.
 function playAndDraw(attackIds) {

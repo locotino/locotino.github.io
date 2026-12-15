@@ -1,10 +1,9 @@
 // Desenho dos alvos: corpo, chefe, veneno, chamas do Fire Ball e barra de vida.
 import { BURN_RED, POISON_GREEN, circle } from './common.js';
 
-const TARGET_CORE = '#1687ff';  // miolo do alvo (vira verde quando envenenado)
 const HEALTH_BAR_WIDTH = 50;
 
-export function drawEnemies(ctx, p, targets) {
+export function drawEnemies(ctx, p, targets, goblinImage = null) {
   targets.forEach(enemy => {
     if (enemy.boss) {
       // Chefe: anel externo para dar o tamanho e o peso antes de acertar o corpo.
@@ -14,18 +13,31 @@ export function drawEnemies(ctx, p, targets) {
       circle(ctx, enemy.x, enemy.y, enemy.r + 7); ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    ctx.fillStyle = enemy.flash > 0 ? '#fff' : p['--target']; // pisca ao receber dano
-    circle(ctx, enemy.x, enemy.y, enemy.r); ctx.fill();
+    if (goblinImage?.complete && goblinImage.naturalWidth > 0) {
+      const size = enemy.r * 2.2;
+      ctx.drawImage(goblinImage, enemy.x - size / 2, enemy.y - size / 2, size, size);
+      if (enemy.flash > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.7, enemy.flash * 7);
+        ctx.fillStyle = '#fff';
+        circle(ctx, enemy.x, enemy.y, enemy.r);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else {
+      ctx.fillStyle = enemy.flash > 0 ? '#fff' : p['--target'];
+      circle(ctx, enemy.x, enemy.y, enemy.r); ctx.fill();
+    }
     if (enemy.slowedByTruck) {
       ctx.strokeStyle = '#7dd3fc';
       ctx.lineWidth = 2;
       circle(ctx, enemy.x, enemy.y, enemy.r + 4); ctx.stroke();
     }
-    ctx.fillStyle = enemy.poisonTimeRemaining > 0 ? POISON_GREEN : TARGET_CORE; // verde = envenenado
-    circle(ctx, enemy.x, enemy.y, enemy.r * 0.55); ctx.fill();
-    ctx.strokeStyle = p['--panel'];
-    ctx.lineWidth = 3;
-    circle(ctx, enemy.x, enemy.y, enemy.r * 0.55); ctx.stroke();
+    if (enemy.poisonTimeRemaining > 0) {
+      ctx.strokeStyle = POISON_GREEN;
+      ctx.lineWidth = 2;
+      circle(ctx, enemy.x, enemy.y, enemy.r + (enemy.slowedByTruck ? 8 : 4)); ctx.stroke();
+    }
 
     // Fire Ball: o alvo queimando fica com chamas em volta do corpo.
     if (enemy.burnTimeRemaining > 0) drawBurnFlames(ctx, enemy);
