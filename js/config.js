@@ -86,11 +86,11 @@ export const WEAPONS = [
   { id: 'flecha', nome: 'Flecha',       desc: 'Rápida e precisa',                 damagePercent: 100,   damagePerLevel: 0.2, rate: 0.8,  ratePerLevel: 0.08, speed: 600,  r: 5,  len: 34, w: 8 },
   { id: 'fogo',   nome: 'GATLING GUN', desc: 'Cadência altíssima',               damagePercent: 32.5, damagePerLevel: 0.115, rate: 2.8,  ratePerLevel: 0.36, speed: 900,  r: 3,  len: 46, w: 6 },
   { id: 'canhao', nome: 'Canhão',       desc: 'Lento, dano enorme',               damagePercent: 200,  damagePerLevel: 0.500, rate: 0.3,  ratePerLevel: 0.03, speed: 600,  r: 10, len: 36, w: 20 },
-  { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 150,  damagePerLevel: 0.3, rate: 0.8,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
-  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 57.5, damagePerLevel: 0.225, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
+  { id: 'raio',   nome: 'Fire Ball',    desc: 'Explode no alvo e incendeia',      damagePercent: 140,  damagePerLevel: 0.3, rate: 0.8,  ratePerLevel: 0.1,  speed: 1500, r: 6,  len: 30, w: 10 },
+  { id: 'tesla',  nome: 'Tesla',        desc: 'Choques elétricos saltam entre alvos', damagePercent: 50, damagePerLevel: 0.2, rate: 0.7,  ratePerLevel: 0.1, speed: 1500, r: 4, len: 34, w: 12 },
   { id: 'bume',   nome: 'Bumerangue',   desc: 'Orbita a torre e atravessa inimigos', class: 'summon', damagePercent: 82.5, damagePerLevel: 0.225, rate: 0.5,  ratePerLevel: 0.1, speed: 380, r: 9,  len: 26, w: 14 },
-  { id: 'onda',   nome: 'Sonic Wave',  desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 40,   damagePerLevel: 0.325, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
-  { id: 'truck',  nome: 'TRUCK',       desc: 'Tanque orbital que causa dano e lentidão por contato', class: 'summon', damagePercent: 65, damagePerLevel: 0.22, rate: 1.0, ratePerLevel: 0.1 },
+  { id: 'onda',   nome: 'Sonic Wave',  desc: 'Pulso expansivo que atinge alvos em arco', damagePercent: 40,   damagePerLevel: 0.33, rate: 0.5, ratePerLevel: 0.1, speed: 360, r: 4, len: 34, w: 12 },
+  { id: 'truck',  nome: 'TRUCK',       desc: 'Tanque orbital que causa dano e lentidão por contato', class: 'summon', damagePercent: 70, damagePerLevel: 0.25, rate: 1.0, ratePerLevel: 0.1 },
   { id: 'cyclone', nome: 'Cyclone',    desc: 'Dois ciclones giram em sentidos opostos e causam dano por contato', class: 'summon', damagePercent: 70, damagePerLevel: 0.25, rate: 1.0, ratePerLevel: 0.1 },
 
   // ---------- Passivas (não atiram: apoiam a torre e as outras armas) ----------
@@ -157,6 +157,8 @@ export const FIREBALL = Object.freeze({
 
 // ---------- Tesla ----------
 export const TESLA_FLASH_SECONDS = 0.16; // duração do clarão do raio
+export const TESLA_REPEAT_DELAY_SECONDS = 0.5; // atraso do raio extra no nível máximo
+export const TESLA_REPEAT_DAMAGE_MULTIPLIER = 1.2; // dano extra relativo ao primeiro acerto
 // A Tesla é um para-raios no topo da torre: o raio sai desta altura, acima do centro da torre.
 export const TESLA_ROD_HEIGHT = 46;
 

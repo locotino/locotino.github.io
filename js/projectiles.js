@@ -1,8 +1,10 @@
 // Movimento e colisão dos projéteis. Cada tipo de tiro tem a sua regra de movimento; o dano
 // de cada acerto sai de onHit() e o efeito especial da arma fica em effects.js.
-import { BOOMERANG, ARROW_HOMING_TURN_RATE } from './config.js';
+import {
+  BOOMERANG, ARROW_HOMING_TURN_RATE, TESLA_FLASH_SECONDS, TESLA_ROD_HEIGHT
+} from './config.js';
 import { getWeapon } from './state.js';
-import { damageTarget } from './combat.js';
+import { armorDamageMultiplier, damageTarget } from './combat.js';
 import { leaveCannonMarks, applyArrowPoison, applyFireBall, fireComboDamage } from './effects.js';
 
 // Bumerangue: sai da torre em linha reta até a distância do alvo (orbitRadius) e, ao chegar,
@@ -157,9 +159,41 @@ function findHitTarget(state, shot) {
 const isOutsideArena = (state, shot) =>
   shot.x < -20 || shot.x > state.width + 20 || shot.y < -20 || shot.y > state.height + 20;
 
+function fireTeslaDelay(state, shot) {
+  const hits = shot.hits
+    .map(hit => ({ ...hit, enemy: state.targets.find(enemy => enemy.id === hit.targetId) }))
+    .filter(hit => hit.enemy);
+  if (hits.length === 0) return;
+
+  const tip = { x: state.tower.x, y: state.tower.y - TESLA_ROD_HEIGHT };
+  const segments = hits.map(({ enemy }, index) => {
+    const from = index === 0 ? tip : hits[index - 1].enemy;
+    return { fromX: from.x, fromY: from.y, toX: enemy.x, toY: enemy.y };
+  });
+  state.shots.push({ type: 'tesla', age: 0, duration: TESLA_FLASH_SECONDS, segments });
+
+  const weapon = getWeapon(state, 'tesla');
+  for (const { enemy, damageDealt } of hits) {
+    const desiredDamage = Math.round(damageDealt * shot.damageMultiplier);
+    const armorMultiplier = armorDamageMultiplier(enemy);
+    const rawDamage = armorMultiplier > 0 ? desiredDamage / armorMultiplier : desiredDamage;
+    damageTarget(state, enemy, rawDamage, weapon);
+    if (state.gameOver) return;
+  }
+}
+
 export function updateShots(state, dt) {
   const shots = state.shots;
   for (const shot of shots) {
+    if (shot.type === 'teslaDelay') {
+      shot.age += dt;
+      if (shot.age < shot.delay) continue;
+      shot.dead = true;
+      fireTeslaDelay(state, shot);
+      if (state.gameOver) return;
+      if (state.shots !== shots) break;
+      continue;
+    }
     if (VISUAL_ONLY_TYPES.has(shot.type)) {
       shot.age += dt;
       if (shot.age >= shot.duration) shot.dead = true;

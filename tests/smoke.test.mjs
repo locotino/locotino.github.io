@@ -19,7 +19,8 @@ import {
   MONEY_PER_KILL, ENEMIES_PER_WAVE, ENEMY_SPAWN_INTERVAL_SECONDS,
   WEAPON_SLOT_UPGRADE_MAX_LEVEL, TOWER, TOWER_XP, PASSIVE, BOSS, MAX_LIVE_TARGETS, MAX_WAVES, WEAPON_REROLLS,
   WAVE_CLEAR_REWARD, PREPARATION_DURATION_SECONDS, WAVE_DURATION_SECONDS,
-  FIREBALL, TESLA_ROD_HEIGHT, BOOMERANG, TRUCK, CYCLONE
+  FIREBALL, TESLA_ROD_HEIGHT, TESLA_REPEAT_DELAY_SECONDS, TESLA_REPEAT_DAMAGE_MULTIPLIER,
+  BOOMERANG, TRUCK, CYCLONE
 } from '../js/config.js';
 
 // Bônus de UMA melhoria de cada passiva (cada passiva tem o seu valor no config).
@@ -40,7 +41,9 @@ function assertSane(state) {
     assert.ok(Number.isFinite(e.x) && Number.isFinite(e.y) && Number.isFinite(e.hp), 'alvo com valor inválido');
     assert.ok(e.hp > 0, 'alvo morto ainda na lista');
   }
-  for (const s of state.shots) if (s.type !== 'tesla') assert.ok(Number.isFinite(s.x) && Number.isFinite(s.y), 'projétil inválido');
+  for (const s of state.shots) if (!['tesla', 'teslaDelay'].includes(s.type)) {
+    assert.ok(Number.isFinite(s.x) && Number.isFinite(s.y), 'projétil inválido');
+  }
   assert.equal(state.stats.aliveTargets, liveSlotsUsed(state.targets)); // o chefe ocupa vários espaços
 }
 
@@ -621,6 +624,7 @@ test('Tesla: o primeiro salto sai da ponta do para-raios, no topo da torre', () 
   run(game, 2);
   equipFree(state, 'tesla');
   const tesla = state.weapons.find(item => item.id === 'tesla');
+  tesla.slotLevel = WEAPON_SLOT_UPGRADE_MAX_LEVEL - 1;
   const alvo = state.targets[0];
   state.shots.length = 0;
   fireWeapon(state, tesla, alvo);
@@ -630,6 +634,52 @@ test('Tesla: o primeiro salto sai da ponta do para-raios, no topo da torre', () 
   assert.equal(choque.segments[0].fromY, state.tower.y - TESLA_ROD_HEIGHT,
     'sai de cima, na altura do mastro');
   assert.ok(choque.segments[0].fromY < state.tower.y, 'a ponta fica acima do centro da torre');
+  assert.equal(state.shots.some(shot => shot.type === 'teslaDelay'), false,
+    'a habilidade de raio extra é exclusiva do nível 8');
+});
+
+test('Tesla nível 8: repete o dano após meio segundo em todos os alvos sobreviventes', () => {
+  const game = newGame();
+  const { state } = game;
+  run(game, ENEMY_SPAWN_INTERVAL_SECONDS * 2);
+  equipFree(state, 'tesla');
+  const tesla = state.weapons.find(item => item.id === 'tesla');
+  tesla.slotLevel = WEAPON_SLOT_UPGRADE_MAX_LEVEL;
+  const targets = [...state.targets];
+  assert.ok(targets.length > 1, 'precisa de múltiplos alvos para testar a cadeia');
+  targets.forEach((enemy, index) => {
+    enemy.hp = enemy.maxHp = 1e6;
+    enemy.armor = index === 0 ? BOSS.armor : 0;
+  });
+  state.shots = [];
+  const before = new Map(targets.map(enemy => [enemy.id, enemy.hp]));
+
+  const simulationStep = 1 / 60;
+  fireWeapon(state, tesla, targets[0], simulationStep);
+  const primaryDamage = new Map(targets.map(enemy => [enemy.id, before.get(enemy.id) - enemy.hp]));
+  const delayed = state.shots.find(shot => shot.type === 'teslaDelay');
+  assert.ok(delayed, 'o raio extra deve ser agendado');
+  assert.equal(delayed.hits.length, targets.length, 'a cadeia principal atinge todos no nível 8');
+
+  updateShots(state, simulationStep);
+  updateShots(state, TESLA_REPEAT_DELAY_SECONDS - 0.01);
+  targets.forEach(enemy => assert.equal(
+    before.get(enemy.id) - enemy.hp,
+    primaryDamage.get(enemy.id),
+    'não deve haver dano extra antes do atraso'
+  ));
+
+  updateShots(state, 0.02);
+  targets.forEach(enemy => {
+    const extraDamage = primaryDamage.get(enemy.id);
+    assert.equal(
+      before.get(enemy.id) - primaryDamage.get(enemy.id) - enemy.hp,
+      Math.round(extraDamage * TESLA_REPEAT_DAMAGE_MULTIPLIER),
+      'o raio extra causa 1,5x o dano efetivamente recebido pelo primeiro tiro'
+    );
+  });
+  assert.ok(state.shots.some(shot => shot.type === 'tesla' && shot.segments.length === targets.length),
+    'o raio extra também cria o efeito visual da cadeia');
 });
 
 test('Fire Ball: a explosão atinge e queima os vizinhos, não o alvo principal', () => {

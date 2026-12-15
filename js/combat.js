@@ -9,10 +9,12 @@ import { liveSlotsUsed } from './enemies.js';
 // Aplica dano a um alvo.
 //   sourceWeapon  arma que causou o dano (alimenta o DPS); pode ser null
 //   isPoison      só muda a cor do número flutuante (veneno/fogo aparecem em verde)
+export const armorDamageMultiplier = enemy =>
+  1 - Math.min(1, Math.max(0, enemy.armor || 0) * ARMOR_DAMAGE_REDUCTION_PER_POINT);
+
 export function damageTarget(state, enemy, rawDamage, sourceWeapon, isPoison = false) {
-  if (!state.targets.includes(enemy)) return; // já morreu neste quadro: evita pagar duas vezes
-  const armorReduction = Math.min(1, Math.max(0, enemy.armor || 0) * ARMOR_DAMAGE_REDUCTION_PER_POINT);
-  const dealt = Math.max(1, Math.round(rawDamage * (1 - armorReduction)));
+  if (!state.targets.includes(enemy)) return 0; // já morreu neste quadro: evita pagar duas vezes
+  const dealt = Math.max(1, Math.round(rawDamage * armorDamageMultiplier(enemy)));
   enemy.hp -= dealt;
   enemy.flash = 0.1;
   if (sourceWeapon) {
@@ -25,6 +27,7 @@ export function damageTarget(state, enemy, rawDamage, sourceWeapon, isPoison = f
     t: 0.7, txt: '-' + dealt, poison: isPoison
   });
   if (enemy.hp <= 0) killTarget(state, enemy);
+  return dealt;
 }
 
 // ---------- Morte de um alvo ----------

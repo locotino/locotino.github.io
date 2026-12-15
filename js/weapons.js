@@ -1,12 +1,13 @@
 // Torre: mira, disparo e recarga de cada arma equipada.
 // Cada arma tem a sua forma de atirar; fireWeapon() escolhe pela tabela FIRE_HANDLERS.
 import {
-  AIM, BOOMERANG, CYCLONE, TESLA_FLASH_SECONDS, TESLA_ROD_HEIGHT, TRUCK, WAVE_ATTACK,
+  AIM, BOOMERANG, CYCLONE, TESLA_FLASH_SECONDS, TESLA_REPEAT_DELAY_SECONDS,
+  TESLA_REPEAT_DAMAGE_MULTIPLIER, TESLA_ROD_HEIGHT, TRUCK, WAVE_ATTACK,
   WEAPON_SLOT_UPGRADE_MAX_LEVEL
 } from './config.js';
 import { weaponDamage, weaponCooldown } from './stats.js';
 import { acquireTarget, aimAngle, distanceToTower } from './targeting.js';
-import { damageTarget } from './combat.js';
+import { armorDamageMultiplier, damageTarget } from './combat.js';
 
 const normalizeAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -68,9 +69,10 @@ function updateCyclone(state, weapon, dt) {
 
 // Tesla: o choque salta de alvo em alvo (sempre para o mais próximo do anterior) e o dano é
 // aplicado na hora; o "tiro" criado é só o clarão visual.
-function fireTesla(state, weapon, primary) {
+function fireTesla(state, weapon, primary, dt = 0) {
   // Nível máximo: o choque atinge todos os alvos vivos.
-  const maxTargets = weapon.slotLevel >= WEAPON_SLOT_UPGRADE_MAX_LEVEL
+  const levelEight = weapon.slotLevel >= WEAPON_SLOT_UPGRADE_MAX_LEVEL;
+  const maxTargets = levelEight
     ? state.targets.length
     : Math.min(state.targets.length, weapon.slotLevel + 1);
   const hits = [primary];
@@ -94,7 +96,24 @@ function fireTesla(state, weapon, primary) {
   state.shots.push({ type: 'tesla', age: 0, duration: TESLA_FLASH_SECONDS, segments });
 
   const damage = weaponDamage(state, weapon);
-  hits.forEach(enemy => damageTarget(state, enemy, damage, weapon));
+  const repeatHits = [];
+  hits.forEach(enemy => {
+    const primaryDamage = damageTarget(state, enemy, damage, weapon);
+    if (!levelEight || primaryDamage === 0 || !state.targets.includes(enemy)) return;
+    repeatHits.push({
+      targetId: enemy.id,
+      damageDealt: primaryDamage
+    });
+  });
+  if (repeatHits.length) {
+    state.shots.push({
+      type: 'teslaDelay',
+      age: -dt,
+      delay: TESLA_REPEAT_DELAY_SECONDS,
+      hits: repeatHits,
+      damageMultiplier: TESLA_REPEAT_DAMAGE_MULTIPLIER
+    });
+  }
 }
 
 // Sonic Wave: um pulso que se expande da torre. O arco cresce de baseArcDegrees até 360° com
@@ -163,9 +182,9 @@ function fireBoomerang(state, weapon, enemy) {
 // Armas com disparo próprio. Quem não está aqui atira um projétil comum (fireProjectile).
 const FIRE_HANDLERS = { onda: fireWave, tesla: fireTesla, bume: fireBoomerang };
 
-export function fireWeapon(state, weapon, enemy) {
+export function fireWeapon(state, weapon, enemy, dt = 0) {
   if (weapon.summon) return;
-  (FIRE_HANDLERS[weapon.id] || fireProjectile)(state, weapon, enemy);
+  (FIRE_HANDLERS[weapon.id] || fireProjectile)(state, weapon, enemy, dt);
   queueWeaponSound(state, weapon);
 }
 
@@ -189,7 +208,7 @@ export function updateWeapons(state, dt) {
     weapon.angle = normalizeAngle(weapon.angle + error * Math.min(1, dt * AIM.turnSpeed));
     weapon.cool -= dt;
     if (weapon.cool <= 0 && Math.abs(error) < AIM.tolerance) {
-      fireWeapon(state, weapon, target);
+      fireWeapon(state, weapon, target, dt);
       weapon.cool = weaponCooldown(state, weapon);
     }
   }

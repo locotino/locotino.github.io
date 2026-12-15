@@ -8,7 +8,8 @@ import {
   BOSS, ENEMY, MAX_LIVE_TARGETS, MAX_WAVES, PASSIVE, TOWER, WEAPON_REROLLS, WEAPON_SLOT_PRICE, WEAPON_SLOT_UPGRADE_MAX_LEVEL,
   FIRE_REPEAT_HIT_DAMAGE_BASE, FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL,
   ARROW_POISON_BASE_MAX_HP_PERCENT, ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL,
-  ARROW_POISON_TICK_INTERVAL_SECONDS, FIREBALL, WAVE_ATTACK
+  ARROW_POISON_TICK_INTERVAL_SECONDS, FIREBALL, TESLA_REPEAT_DAMAGE_MULTIPLIER,
+  TESLA_REPEAT_DELAY_SECONDS, WAVE_ATTACK
 } from './config.js';
 import { moneyPerKill, slotUpgradeCost, weaponCooldown, weaponDps, weaponDamage, weaponDamagePercent } from './stats.js';
 import { towerDamage, xpToNextLevel } from './progression.js';
@@ -25,7 +26,10 @@ const DPS_REFRESH_SECONDS = 0.25; // o DPS muda pouco: 4 atualizações por segu
 // Para uma arma nova com efeito próprio, acrescente uma linha aqui.
 const SPECIAL_STATS = {
   flecha: (level, weapon) => `Veneno: +${Math.round((ARROW_POISON_BASE_MAX_HP_PERCENT + level * ARROW_POISON_MAX_HP_PERCENT_PER_LEVEL) * 100)}% da vida máxima por acerto · pulso ${ARROW_POISON_TICK_INTERVAL_SECONDS}s · duração ${Number(arrowPoisonDuration(weapon).toFixed(2))}s`,
-  tesla: level => `Alvos por disparo: ${level >= WEAPON_SLOT_UPGRADE_MAX_LEVEL ? 'Todos' : level + 1}`,
+  tesla: level => `Alvos por disparo: ${level >= WEAPON_SLOT_UPGRADE_MAX_LEVEL ? 'Todos' : level + 1}` +
+    (level >= WEAPON_SLOT_UPGRADE_MAX_LEVEL
+      ? ` · Após ${TESLA_REPEAT_DELAY_SECONDS}s: raio extra com ${TESLA_REPEAT_DAMAGE_MULTIPLIER}× dano recebido`
+      : ''),
   canhao: level => `Marcas por impacto: ${level + 1}`,
   fogo: level => `Dano por acerto consecutivo: +${Math.round((FIRE_REPEAT_HIT_DAMAGE_BASE + level * FIRE_REPEAT_HIT_DAMAGE_PER_LEVEL) * 100)}% por acerto`,
   raio: level => `Explosão: ${Math.round(FIREBALL.splashPercent * 100)}% do tiro num raio de ${FIREBALL.splashRadius}px · ` +

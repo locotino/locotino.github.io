@@ -171,6 +171,7 @@ function drawExplosion(ctx, shot) {
 // Escolhe como desenhar cada tiro pelo tipo. Tesla, onda e explosão não têm direção de voo.
 export function drawShots(ctx, p, shots) {
   shots.forEach(shot => {
+    if (shot.type === 'teslaDelay') return;
     if (shot.type === 'tesla') return drawTesla(ctx, p, shot);
     if (shot.type === 'onda') return drawWave(ctx, p, shot);
     if (shot.type === 'explosao') return drawExplosion(ctx, shot);
